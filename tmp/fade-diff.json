@@ -1,0 +1,121 @@
+[
+  {
+    "label": "A: fades",
+    "rows": [
+      {
+        "frame": 0,
+        "diff": 0,
+        "control": false
+      },
+      {
+        "frame": 8,
+        "diff": 1.586261574074074,
+        "control": false
+      },
+      {
+        "frame": 15,
+        "diff": 2.353360821759259,
+        "control": false
+      },
+      {
+        "frame": 25,
+        "diff": 2.3070905671296296,
+        "control": true
+      },
+      {
+        "frame": 52,
+        "diff": 4.372919560185185,
+        "control": false
+      },
+      {
+        "frame": 58,
+        "diff": 4.353716724537037,
+        "control": false
+      },
+      {
+        "frame": 60,
+        "diff": 3.1543706597222223,
+        "control": false
+      },
+      {
+        "frame": 68,
+        "diff": 1.7399696180555555,
+        "control": false
+      },
+      {
+        "frame": 75,
+        "diff": 2.6194675925925925,
+        "control": false
+      },
+      {
+        "frame": 90,
+        "diff": 2.3706727430555556,
+        "control": true
+      },
+      {
+        "frame": 112,
+        "diff": 1.6701924189814814,
+        "control": false
+      },
+      {
+        "frame": 118,
+        "diff": 1.0210908564814816,
+        "control": false
+      }
+    ],
+    "controlAvg": 2.3388816550925924,
+    "fadeAvg": 2.2871349826388885
+  },
+  {
+    "label": "B: transition + fade",
+    "rows": [
+      {
+        "frame": 45,
+        "diff": 4.2268272569444445,
+        "control": false
+      },
+      {
+        "frame": 50,
+        "diff": 4.138560474537037,
+        "control": false
+      },
+      {
+        "frame": 55,
+        "diff": 4.048991608796296,
+        "control": false
+      },
+      {
+        "frame": 59,
+        "diff": 3.608972800925926,
+        "control": false
+      },
+      {
+        "frame": 64,
+        "diff": 3.2665697337962962,
+        "control": false
+      },
+      {
+        "frame": 80,
+        "diff": 2.499822048611111,
+        "control": true
+      },
+      {
+        "frame": 85,
+        "diff": 2.443386863425926,
+        "control": true
+      },
+      {
+        "frame": 100,
+        "diff": 2.441429398148148,
+        "control": true
+      },
+      {
+        "frame": 115,
+        "diff": 1.0773741319444445,
+        "control": false
+      }
+    ],
+    "controlAvg": 2.4615461033950616,
+    "fadeAvg": 3.3945493344907405
+  }
+]

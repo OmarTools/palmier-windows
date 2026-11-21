@@ -1,0 +1,912 @@
+/**
+ * Renderer store — a thin view over the main process's `EditorStore` snapshot.
+ *
+ * Nothing here mutates the document: every change goes out as a tool invocation
+ * (`window.palmier.invokeTool`) and lands back through the `doc:changed` broadcast.
+ * That keeps the UI on exactly the same entry point as the MCP server, so a human
+ * edit and an agent edit produce identical undo steps.
+ */
+import { create } from 'zustand'
+import type { DocSnapshot, ExportJobRow, LayoutPreset, PanelId, SplitKey, TimelineClipColorKind, ToolResult } from '@shared/api'
+import type { ProjectFile, Timeline, MediaManifest, Clip, TextStyle, RGBA, TextAnimationPreset } from '@shared/model'
+import { clipEnd } from '@shared/model'
+import { t } from './i18n'
+
+export type { PanelId }
+
+/** Panes of the Settings dialog (`SettingsDialog.TABS`) — `SettingsWindowController.show(tab:)`. */
+export type SettingsTabId = 'account' | 'general' | 'appearance' | 'models' | 'agent' | 'skills' | 'storage'
+
+/**
+ * `CaptionPreviewConfiguration` (CaptionPreviewOverlay.swift) — what the preview canvas
+ * shows while the Captions tab's Preview switch is on: the sample line, the style and
+ * animation Generate will use, and the center it will land on. Published by the
+ * Captions tab while it is mounted and cleared again on unmount, exactly like the
+ * original's `onAppear` / `onDisappear` pair.
+ */
+export interface CaptionPreviewConfig {
+  text: string
+  style: TextStyle
+  center: { x: number; y: number }
+  preset: TextAnimationPreset
+  highlight?: RGBA
+}
+
+export interface Toast {
+  id: number
+  text: string
+  error: boolean
+  /** Optional inline action button (the export toast's "Show warnings"). */
+  action?: { label: string; run: () => void }
+}
+
+/** One `AgentMention` the composer carries: the `@token`'s name and the clip it points at. */
+export interface ClipMention {
+  clipId: string
+  name: string
+}
+
+export type ToolMode = 'pointer' | 'razor' | 'trim'
+
+/**
+ * `EditorViewModel.cropAspectLock` — freeform, "Original" (reset to the untouched source),
+ * or a fixed pixel ratio the resize handles constrain to. Never persisted in the original
+ * (a plain view-model field), so it lives here and dies with the renderer.
+ */
+export type CropAspect =
+  | { kind: 'free' }
+  | { kind: 'original' }
+  | { kind: 'fixed'; w: number; h: number }
+
+/** `SlipPreviewState` — the two-up's frame pair, in *source* frames of the slipped clip. */
+export interface SlipPreviewState {
+  mediaRef: string
+  inFrame: number
+  outFrame: number
+}
+
+export interface AppState {
+  snapshot: DocSnapshot | null
+  activeTimelineId: string | null
+  selection: string[]
+  playhead: number
+  playing: boolean
+  /** pixels per frame */
+  zoom: number
+  scrollX: number
+  grid: boolean
+  muted: boolean
+  busy: number
+  toast: Toast | null
+  /** In-app Agent chat dock (the port of the original's AgentPanelView). */
+  agentOpen: boolean
+  /** Settings dialog (Agent pane: provider / model / API key). */
+  settingsOpen: boolean
+  /**
+   * Pending pane for the next Settings open — `SettingsWindowController.show(tab:)`.
+   * The original's "or add your own … key" link jumps straight to the Agent pane;
+   * null keeps whatever pane the dialog was last on (the dialog clears it on use).
+   */
+  settingsTab: SettingsTabId | null
+  /**
+   * Clip Settings Mismatch sheet (`ProjectSettingsMismatchView`) — non-null while a user
+   * placement waits on the button; the deferred `add_clips` sits in `settingsMismatchPlace`
+   * (the original's `pendingSettingsMismatch` / `pendingSettingsContinuation` pair).
+   */
+  settingsMismatch: { clipFPS: number; clipWidth: number; clipHeight: number } | null
+  settingsMismatchPlace: (() => void) | null
+  /** Export sheet — `EditorViewModel.showExportDialog` / `ExportView`. */
+  exportOpen: boolean
+  /** `manage_exports list` rows, newest first: the sheet's queue (completion is announced by the top-right toast). */
+  exportJobs: ExportJobRow[]
+  /**
+   * Job whose warnings the Export sheet should expand when it next opens — set by the
+   * toast's "Show warnings" action, cleared by the sheet.
+   */
+  exportFocusJob: string | null
+  /** `selectedTimelineMarkerIds` from `EditorViewModel` — markers select separately from clips. */
+  markerSel: string[]
+  /** `onPresentTimelineMarkerEditor` — the marker whose editor popover is open (null = closed). */
+  markerEditorId: string | null
+  /** `AgentService.draft` — the chat composer text, shared so the timeline can attach mentions. */
+  draft: string
+  /** `AgentService.mentions` — clip mention tokens currently attached to the draft. */
+  mentions: ClipMention[]
+  /** `EditorViewModel.toolMode` — Pointer / Razor (click-splits) / Trim (slips). */
+  toolMode: ToolMode
+  /**
+   * `EditorViewModel.rippleTimelineMarkers` — mirrored here so the toolbar toggle and the
+   * Edit menu's checkmark agree; the ripple engine itself reads the persisted setting.
+   */
+  rippleMarkers: boolean
+  /**
+   * `EditorViewModel.timelineTabBarExpandedOverride` — tri-state: null means "decide from
+   * `timelines.count > 1`" (what `isTimelineTabBarExpanded` resolves to), true/false pins
+   * it either way. The original never persists this (`applyProjectFile` resets it to nil),
+   * so it lives here and dies with the renderer.
+   */
+  timelineTabsExpanded: boolean | null
+  /** `EditorViewModel.isScrubbing` — the preview scrub bar is mid-drag. */
+  scrubbing: boolean
+  /**
+   * `EditorViewModel.focusedPanel` / `.maximizedPanel` — the focus model behind
+   * `View ▸ Maximize Focused Panel` and the `` ` `` key. A pointer press names the
+   * panel; the agent column is deliberately never maximizable.
+   */
+  focusedPanel: PanelId | null
+  maximizedPanel: PanelId | null
+  /**
+   * `EditorViewModel.slipPreview` — the two-up's frame pair, live while a slip drag is
+   * out (null otherwise). Source frames, not timeline frames.
+   */
+  slipPreview: SlipPreviewState | null
+  /**
+   * `EditorViewModel.cropEditingActive` — the Inspector's "Crop" toggle puts the preview
+   * canvas into crop mode: the crop overlay takes over from the transform overlay and
+   * click-to-select is off until Escape / Return / a selection change leaves it.
+   */
+  cropEditing: boolean
+  /** `EditorViewModel.cropAspectLock` — the lock the crop resize handles read. */
+  cropAspect: CropAspect
+  /**
+   * `EditorViewModel.chromaKeySamplingClipId` — the clip the key-color sampler is armed
+   * against, or null when not sampling. Never persisted; every exit path (Escape, the
+   * eyedropper again, a tap that samples, a selection change) sets it back to null.
+   */
+  chromaSampling: string | null
+  /**
+   * `EditorViewModel.captionPreviewConfiguration` — the caption sample the preview
+   * canvas draws while the Captions tab publishes it (null = no preview branch).
+   */
+  captionPreview: CaptionPreviewConfig | null
+  /** `EditorViewModel.captionPreviewEnabled` — the Captions tab's Preview switch. */
+  captionPreviewEnabled: boolean
+  /**
+   * `CaptionTab`'s `@State center` (AppTheme.Caption.defaultCenter). Lives in the store,
+   * not in the tab, so the value survives the tab unmounting and so the overlay's drag
+   * and the tab's Position fields edit one shared number.
+   */
+  captionPreviewCenter: { x: number; y: number }
+  /**
+   * `WorkspaceLayoutStore.selection` — the preset `View ▸ Layout` switches between.
+   * `agentOpen` is the third panel flag (the original's `agentPanelVisible`).
+   */
+  layoutPreset: LayoutPreset
+  /** UserDefaults's `mediaPanelVisible`. */
+  mediaPanelVisible: boolean
+  /**
+   * `MediaTab.currentFolderId` — the folder the media browser is standing in (`null` =
+   * Library). View state like the original's `@State`: never written to settings, but it
+   * lives here rather than in the component so `Ctrl+↑` can reach it from the key handler
+   * and so a section switch cannot reset it.
+   */
+  currentFolderId: string | null
+  /** UserDefaults's `inspectorPanelVisible`. */
+  inspectorPanelVisible: boolean
+  /**
+   * Split frames, keyed as documented on `SPLIT_KEYS`. Missing keys are "never saved"
+   * and fall back to the original's default position — `positionIfUnsaved`.
+   */
+  splitSizes: Record<string, number>
+  /**
+   * `TimelineClipColorStore` — user overrides only (Settings ▸ Appearance ▸ Timeline
+   * colors). `App.tsx` mirrors them onto `--tl-clip-*` custom properties, which is how
+   * a changed fill reaches every drawn clip at once — the original posts
+   * `.timelineClipColorsDidChange` for the same purpose.
+   */
+  timelineClipColors: Partial<Record<TimelineClipColorKind, string>>
+
+  /**
+   * `TimelineKeyframeLaneState.expandedTrackIds` — the tracks whose keyframe lanes are
+   * open. Eligibility is checked at render time (`lanesForTrack`), so a track that loses
+   * its animatable clips just stops drawing lanes instead of needing a prune pass.
+   */
+  keyframeLanes: string[]
+
+  init(): Promise<void>
+  run(name: string, args?: Record<string, unknown>): Promise<ToolResult | null>
+  select(ids: string[]): void
+  toggleSelect(id: string): void
+  setPlayhead(frame: number): void
+  setPlaying(p: boolean): void
+  setZoom(z: number): void
+  setScrollX(x: number): void
+  setGrid(v: boolean): void
+  setMuted(v: boolean): void
+  setScrubbing(v: boolean): void
+  setFocusedPanel(p: PanelId | null): void
+  /** `MediaTab.openFolder(id:)` / `navigateToFolder(_:)` — drill in, or step up. */
+  setCurrentFolder(id: string | null): void
+  /** `MediaTab.navigateUp()` — `⌘↑` here `Ctrl+↑`, one level up, stopping at Library. */
+  mediaNavigateUp(): void
+  toggleMaximizedPanel(): void
+  setSlipPreview(v: SlipPreviewState | null): void
+  setCropEditing(v: boolean): void
+  setCropAspect(a: CropAspect): void
+  setChromaSampling(id: string | null): void
+  setCaptionPreview(cfg: CaptionPreviewConfig | null): void
+  setCaptionPreviewEnabled(v: boolean): void
+  setCaptionPreviewCenter(c: { x: number; y: number }): void
+  /** `keyframeLaneState.toggle(trackId:)` — the header's ◆ on a video track. */
+  toggleKeyframeLane(id: string): void
+  setActiveTimeline(id: string): void
+  notify(text: string, error?: boolean, action?: Toast['action']): void
+  setAgentOpen(v: boolean): void
+  setDraft(v: string): void
+  /** `AgentService.attachMentions(forClipIds:)` - opens the panel and appends `@token`s. */
+  attachClipMentions(rows: ClipMention[]): void
+  /** `AgentService.attachMention(for: asset)` - a media tile's `@name` token, not a clip's. */
+  attachAssetNames(names: string[]): void
+  /** Sent text consumed — the tokens it carried go with it. */
+  clearMentions(): void
+  setSettingsOpen(v: boolean, tab?: SettingsTabId | null): void
+  /** Consumed by the dialog once it has switched panes (`show(tab:)` semantics). */
+  setSettingsTab(tab: SettingsTabId | null): void
+  /** `EditorViewModel.pendingSettingsMismatch` — the mismatch sheet rises over the editor. */
+  openSettingsMismatch(mismatch: { clipFPS: number; clipWidth: number; clipHeight: number }, place: () => void): void
+  /** The sheet's `dismiss()` — clear the pair, then run the deferred placement. */
+  closeSettingsMismatch(): void
+  setExportOpen(v: boolean): void
+  /** Pull the queue once (opening the sheet, right after queueing a job). */
+  refreshExports(): Promise<void>
+  /** Main pushes the whole queue on `exports:jobs` — replaces `exportJobs`. */
+  applyExportJobs(jobs: ExportJobRow[]): void
+  setMarkerSel(ids: string[]): void
+  toggleMarkerSel(id: string): void
+  setMarkerEditor(id: string | null): void
+  /** `addTimelineMarkerAtSelection` — "Marker 1", "Marker 2"… at the playhead. */
+  addMarker(): Promise<void>
+  /** `EditorViewModel.addTextClip(content:)` — the toolbar's Add Text, 3 s at the playhead. */
+  addText(): Promise<void>
+  /** `deleteSelectedTimelineMarker` — Delete key priority sits above clip deletion. */
+  deleteSelectedMarkers(): Promise<void>
+  /** Pointer / Razor / Trim — toolbar buttons, `V`/`C`/`T`, and the menu all land here. */
+  setToolMode(mode: ToolMode): void
+  /** `rippleTimelineMarkers` toggle — persisted, so main's ripple engine sees it too. */
+  setRippleMarkers(v: boolean): void
+  /** `TimelineTabsButton` — Show/Hide Timeline Tabs; null restores the count-based default. */
+  setTimelineTabsExpanded(v: boolean | null): void
+  /** `EditorActions.setLayoutDefault/Media/Vertical` — rebuilds the workspace on `preset`. */
+  setLayoutPreset(preset: LayoutPreset): void
+  /** `TimelineClipColorStore.set(_:for:)` — one kind's fill override, persisted at once. */
+  setTimelineClipColor(kind: TimelineClipColorKind, hex: string): void
+  /** `TimelineClipColorStore.resetAll()` — the override map goes empty (defaults return). */
+  resetTimelineClipColors(): void
+  /** `EditorActions.toggleMediaPanel`. */
+  toggleMediaPanel(): void
+  /** `EditorActions.toggleInspectorPanel`. */
+  toggleInspectorPanel(): void
+  /** One divider drag's live value — `commitSplitSizes` writes it out when the drag ends. */
+  setSplitSize(key: SplitKey, px: number): void
+  commitSplitSizes(): void
+  /**
+   * Bumped by the clip clipboard when a copy lands. The clipboard itself is module state
+   * (the original keeps it in the view model too), so the menu needs a signal to re-read
+   * `canPaste` — this is it.
+   */
+  clipboardTick: number
+  bumpClipboard(): void
+}
+
+let toastSeq = 0
+// Signatures of the last agent highlight we followed, so the UI jumps to what an
+// MCP caller just inspected but stops fighting the user once they click elsewhere.
+let lastHighlightSig = ''
+let lastRangeSig = ''
+
+// The export queue reaches the renderer two ways: a pull (`refreshExports`, when the
+// sheet opens or right after queueing) and a push from main on every change. Both land
+// here so the rows and the completion announcements stay identical either way.
+//
+// Announcements invert `ExportQueue.swift`'s gate into two channels: main posts the
+// system notification for `agent` jobs (original fidelity), and the in-app toast
+// announces every finished job — agent and manual alike, since a long-running MCP
+// export is exactly the case where the user is looking elsewhere — but only while the
+// sheet is closed, because an open sheet already shows the row turning green.
+const announcedExports = new Set<string>()
+/** ExportQueue's live statuses — anything else in the queue is already terminal. */
+const RUNNING_EXPORTS = new Set(['waiting', 'queued', 'preparing', 'exporting', 'canceling'])
+let exportRowsSeeded = false
+
+function applyExportRows(rows: ExportJobRow[]): void {
+  useStore.setState({ exportJobs: rows })
+  if (!exportRowsSeeded) {
+    // First sight of the queue (boot): jobs already terminal finished in a previous
+    // session — seed them as announced so only completions we watch happen toast.
+    exportRowsSeeded = true
+    for (const job of rows) if (!RUNNING_EXPORTS.has(job.status)) announcedExports.add(job.jobId)
+    return
+  }
+  for (const job of rows) announceExport(job)
+}
+
+function announceExport(job: ExportJobRow): void {
+  if (job.status !== 'completed' && job.status !== 'failed') return
+  if (announcedExports.has(job.jobId)) return
+  announcedExports.add(job.jobId)
+  const state = useStore.getState()
+  if (state.exportOpen) return
+  if (job.status === 'failed') {
+    state.notify(`Export failed: ${job.filename}${job.error ? ` — ${job.error}` : ''}`, true)
+    return
+  }
+  const warnings = job.warnings?.length ?? 0
+  const detail = warnings ? ` — ${warnings} warning${warnings === 1 ? '' : 's'}` : ''
+  state.notify(
+    `Export finished: ${job.filename}${detail}`,
+    false,
+    warnings
+      ? {
+          label: t('Show warnings'),
+          run: () => useStore.setState({ exportOpen: true, exportFocusJob: job.jobId })
+        }
+      : undefined
+  )
+}
+
+/**
+ * `EditorView.applyAfterLayout` + `positionIfUnsaved` — the original applies each split's
+ * default position only while that split has no saved frames, computed against the view it
+ * lands in. Here the view is the window, so the percentages are taken once, at boot, from
+ * the window that is actually open; every key the user then drags is stored over it.
+ *
+ * `Layout` constants are `Constants.swift`'s: mediaPanelDefault 500, inspectorDefault 340,
+ * timelineDefaultHeightFraction 0.35, and buildLayout's 30 % / 55 % / 50 % / 55 %.
+ */
+function defaultSplitSizes(): Record<string, number> {
+  const w = Math.max(1, window.innerWidth)
+  const h = Math.max(1, window.innerHeight)
+  return {
+    'default.media': 500,
+    'default.inspector': 340,
+    'default.timeline': Math.round(h * 0.35),
+    'media.left': Math.round(w * 0.3),
+    'media.inspector': 340,
+    'media.timeline': Math.round(h * 0.45),
+    'vertical.left': Math.round(w * 0.5),
+    'vertical.media': 500,
+    'vertical.timeline': Math.round(h * 0.45),
+    // Between `Layout.agentPanelMin` (240) and `agentPanelMax` (640).
+    agent: 300
+  }
+}
+
+export const useStore = create<AppState>((set, get) => ({
+  snapshot: null,
+  activeTimelineId: null,
+  selection: [],
+  playhead: 0,
+  playing: false,
+  zoom: 4,
+  scrollX: 0,
+  grid: false,
+  muted: false,
+  busy: 0,
+  toast: null,
+  agentOpen: false,
+  settingsOpen: false,
+  settingsTab: null,
+  settingsMismatch: null,
+  settingsMismatchPlace: null,
+  exportOpen: false,
+  exportJobs: [],
+  exportFocusJob: null,
+  markerSel: [],
+  markerEditorId: null,
+  draft: '',
+  mentions: [],
+  toolMode: 'pointer',
+  rippleMarkers: true,
+  timelineTabsExpanded: null,
+  scrubbing: false,
+  focusedPanel: null,
+  maximizedPanel: null,
+  slipPreview: null,
+  cropEditing: false,
+  cropAspect: { kind: 'free' },
+  chromaSampling: null,
+  captionPreview: null,
+  captionPreviewEnabled: true,
+  captionPreviewCenter: { x: 0.5, y: 0.9 },
+  keyframeLanes: [],
+  layoutPreset: 'default',
+  mediaPanelVisible: true,
+  currentFolderId: null,
+  inspectorPanelVisible: true,
+  splitSizes: defaultSplitSizes(),
+  timelineClipColors: {},
+  clipboardTick: 0,
+
+  async init() {
+    const snap = await window.palmier.getDoc()
+    set({
+      snapshot: snap,
+      activeTimelineId: snap.doc.activeTimelineId ?? snap.doc.timelines[0]?.id ?? null
+    })
+    // The toggle is a preference, not document state — one read at boot, then the
+    // toggle writes it back through `settingsSet`. The workspace reads the same way:
+    // panel flags and preset straight through, split frames merged over the defaults
+    // (a key AppKit would call "no saved frames").
+    void window.palmier.settingsGet().then((v) => set({
+      rippleMarkers: v.rippleTimelineMarkers,
+      layoutPreset: v.layoutPreset,
+      mediaPanelVisible: v.mediaPanelVisible,
+      inspectorPanelVisible: v.inspectorPanelVisible,
+      agentOpen: v.agentPanelVisible,
+      splitSizes: { ...defaultSplitSizes(), ...v.layoutSizes },
+      timelineClipColors: { ...v.timelineClipColors }
+    }))
+    window.palmier.onDocChanged((next) => {
+      const state = get()
+      const preferred =
+        next.doc.activeTimelineId && next.doc.timelines.some((t) => t.id === next.doc.activeTimelineId)
+          ? next.doc.activeTimelineId
+          : state.activeTimelineId
+      const timeline = next.doc.timelines.find((t) => t.id === preferred)
+        ?? next.doc.timelines[0]
+        ?? null
+      // Drop selections whose clips no longer exist.
+      const live = new Set<string>()
+      for (const t of next.doc.timelines) for (const tr of t.tracks) for (const c of tr.clips) live.add(c.id)
+      let selection = state.selection.filter((id) => live.has(id))
+
+      // Follow the agent: read tools record the clips they touched, writes clear the
+      // list. A changed signature means an MCP caller just pointed somewhere.
+      const highlights = next.highlightClipIds ?? []
+      const highlightSig = highlights.join('|')
+      if (highlightSig && highlightSig !== lastHighlightSig) {
+        lastHighlightSig = highlightSig
+        selection = highlights.filter((id) => live.has(id))
+      }
+
+      const range = next.highlightRange
+      const rangeSig = range ? `${range.startFrame}:${range.endFrame}` : ''
+      let playhead = state.playhead
+      if (range && rangeSig && rangeSig !== lastRangeSig) {
+        lastRangeSig = rangeSig
+        playhead = range.startFrame
+      }
+
+      // Markers prune exactly like `selectedTimelineMarkerIds.formIntersection(...)`.
+      const liveMarkers = new Set<string>()
+      for (const m of timeline?.markers ?? []) liveMarkers.add(m.id)
+      const markerSel = state.markerSel.filter((id) => liveMarkers.has(id))
+      const markerEditorId = state.markerEditorId && liveMarkers.has(state.markerEditorId)
+        ? state.markerEditorId
+        : null
+
+      set({
+        snapshot: next,
+        activeTimelineId: timeline?.id ?? null,
+        selection,
+        markerSel,
+        markerEditorId,
+        playhead,
+        // `TimelineKeyframeLaneState.update` also resets when `timelineId` changes.
+        keyframeLanes: timeline?.id === state.activeTimelineId ? state.keyframeLanes : []
+      })
+    })
+
+    // Export queue feed for the sheet and the completion toast.
+    window.palmier.onExportJobs((jobs) => get().applyExportJobs(jobs))
+  },
+
+  async run(name, args = {}) {
+    set((s) => ({ busy: s.busy + 1 }))
+    try {
+      const result = await window.palmier.invokeTool(name, args)
+      if (result.isError) {
+        get().notify(`${name}: ${result.text}`, true)
+        return null
+      }
+      return result
+    } catch (e) {
+      get().notify(`${name}: ${(e as Error)?.message ?? String(e)}`, true)
+      return null
+    } finally {
+      set((s) => ({ busy: Math.max(0, s.busy - 1) }))
+    }
+  },
+
+  select(ids) {
+    // Clip selection clears marker selection (and its editor), as in the original.
+    set({ selection: ids, markerSel: [], markerEditorId: null })
+  },
+
+  toggleSelect(id) {
+    const cur = get().selection
+    set({
+      selection: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
+      markerSel: [],
+      markerEditorId: null
+    })
+  },
+
+  setPlayhead(frame) {
+    set({ playhead: Math.max(0, frame) })
+  },
+
+  setPlaying(p) {
+    set({ playing: p })
+  },
+
+  setZoom(z) {
+    // `ToolbarView.setZoomScale` — clamp to [minZoomScale, Zoom.max].
+    set({ zoom: Math.min(40, Math.max(minZoomScale(get()), z)) })
+  },
+
+  setScrollX(x) {
+    set({ scrollX: Math.max(0, x) })
+  },
+
+  setGrid(v) {
+    set({ grid: v })
+  },
+
+  setMuted(v) {
+    set({ muted: v })
+  },
+
+  setScrubbing(v) {
+    set({ scrubbing: v })
+  },
+
+  setFocusedPanel(p) {
+    set({ focusedPanel: p })
+  },
+
+  setCurrentFolder(id) {
+    set({ currentFolderId: id })
+  },
+
+  // `MediaTab.navigateUp()` → `navigateToFolder(folder.parentFolderId)`. The selection the
+  // panel was holding is pruned on the next render (the `idSet` effect), which is how
+  // `openFolder` clears it in the original too.
+  mediaNavigateUp() {
+    const id = get().currentFolderId
+    if (id === null) return
+    const folder = (get().snapshot?.manifest.folders ?? []).find((f) => f.id === id)
+    set({ currentFolderId: folder?.parentFolderId ?? null })
+  },
+
+  /** `EditorWindowController.toggleMaximizePanelAction` — restore, or fill with the focused panel. */
+  toggleMaximizedPanel() {
+    const s = get()
+    if (s.maximizedPanel) {
+      set({ maximizedPanel: null })
+      return
+    }
+    if (s.focusedPanel && s.focusedPanel !== 'agent') set({ maximizedPanel: s.focusedPanel })
+  },
+
+  setSlipPreview(v) {
+    set({ slipPreview: v })
+  },
+
+  setCropEditing(v) {
+    // Session state only — like the original's plain `cropEditingActive` var, never saved.
+    set({ cropEditing: v })
+  },
+
+  setCropAspect(a) {
+    set({ cropAspect: a })
+  },
+
+  setChromaSampling(id) {
+    set({ chromaSampling: id })
+  },
+
+  setCaptionPreview(cfg) {
+    set({ captionPreview: cfg })
+  },
+
+  setCaptionPreviewEnabled(v) {
+    set({ captionPreviewEnabled: v })
+  },
+
+  setCaptionPreviewCenter(c) {
+    set({ captionPreviewCenter: c })
+  },
+
+  // `TimelineKeyframeLaneState.toggle(trackId:)` — a Set in Swift, a small array here.
+  toggleKeyframeLane(id) {
+    const lanes = get().keyframeLanes
+    set({ keyframeLanes: lanes.includes(id) ? lanes.filter((x) => x !== id) : [...lanes, id] })
+  },
+
+  setToolMode(mode) {
+    set({ toolMode: mode })
+  },
+
+  setRippleMarkers(v) {
+    set({ rippleMarkers: v })
+    // No document change: the ripple engine re-reads the setting on the next edit.
+    void window.palmier.settingsSet({ rippleTimelineMarkers: v })
+  },
+
+  setTimelineTabsExpanded(v) {
+    // Session state only — `applyProjectFile` resets the original's override on every load,
+    // so nothing here is ever written to settings.
+    set({ timelineTabsExpanded: v })
+  },
+
+  setLayoutPreset(preset) {
+    // `applyLayoutIfNeeded` clears the maximize when the workspace changes shape.
+    set({ layoutPreset: preset, maximizedPanel: null })
+    void window.palmier.settingsSet({ layoutPreset: preset })
+  },
+
+  setTimelineClipColor(kind, hex) {
+    const next = { ...get().timelineClipColors, [kind]: hex }
+    set({ timelineClipColors: next })
+    void window.palmier.settingsSet({ timelineClipColors: next })
+  },
+
+  resetTimelineClipColors() {
+    set({ timelineClipColors: {} })
+    void window.palmier.settingsSet({ timelineClipColors: {} })
+  },
+
+  toggleMediaPanel() {
+    // `applyMediaVisibility` is guarded on `currentMaximized == nil`: while a panel
+    // fills the workspace the visibility flags neither change nor take effect.
+    if (get().maximizedPanel) return
+    const v = !get().mediaPanelVisible
+    set({ mediaPanelVisible: v })
+    void window.palmier.settingsSet({ mediaPanelVisible: v })
+  },
+
+  toggleInspectorPanel() {
+    if (get().maximizedPanel) return
+    const v = !get().inspectorPanelVisible
+    set({ inspectorPanelVisible: v })
+    void window.palmier.settingsSet({ inspectorPanelVisible: v })
+  },
+
+  setSplitSize(key, px) {
+    // Live during the drag — the drag's own pointermove loop calls this, so nothing
+    // is written to disk until `commitSplitSizes` runs on pointerup.
+    set((s) => ({ splitSizes: { ...s.splitSizes, [key]: px } }))
+  },
+
+  commitSplitSizes() {
+    void window.palmier.settingsSet({ layoutSizes: get().splitSizes })
+  },
+
+  bumpClipboard() {
+    set((s) => ({ clipboardTick: s.clipboardTick + 1 }))
+  },
+
+  setActiveTimeline(id) {
+    // `TimelineKeyframeLaneState.update` resets when `timelineId` changes.
+    set({ activeTimelineId: id, selection: [], playhead: 0, keyframeLanes: [] })
+  },
+
+  notify(text, error = false, action) {
+    set({ toast: { id: ++toastSeq, text, error, action } })
+  },
+
+  setAgentOpen(v) {
+    if (get().maximizedPanel) return
+    set({ agentOpen: v })
+    // UserDefaults's `agentPanelVisible` — the original persists this on every flip.
+    void window.palmier.settingsSet({ agentPanelVisible: v })
+  },
+
+  setDraft(v) {
+    set({ draft: v })
+  },
+
+  attachClipMentions(rows) {
+    const state = get()
+    // `pruneDetachedMentions()` — a token the user deleted stops being a mention.
+    const mentions = state.mentions.filter((m) => state.draft.includes(`@${m.name}`))
+    let draft = state.draft
+    for (const row of rows) {
+      if (mentions.some((m) => m.clipId === row.clipId)) continue
+      // `appendMentionToken(_:)` — space-separate, then close the token.
+      const needsSpace = draft.length > 0 && !draft.endsWith(' ') && !draft.endsWith('\n')
+      draft += `${needsSpace ? ' ' : ''}@${row.name} `
+      mentions.push(row)
+    }
+    set({ draft, mentions, agentOpen: true })
+    // Docking the panel is the same visibility preference `agentPanelVisible` records.
+    if (!state.agentOpen) void window.palmier.settingsSet({ agentPanelVisible: true })
+  },
+
+  attachAssetNames(names) {
+    const state = get()
+    // A media tile is not a clip, so its token rides the draft text alone (main forwards the
+    // composer verbatim - the agent resolves the name against the library itself).
+    let draft = state.draft
+    for (const name of names) {
+      const needsSpace = draft.length > 0 && !draft.endsWith(' ') && !draft.endsWith('\n')
+      draft += `${needsSpace ? ' ' : ''}@${name} `
+    }
+    set({ draft, agentOpen: true })
+    if (!state.agentOpen) void window.palmier.settingsSet({ agentPanelVisible: true })
+  },
+
+  clearMentions() {
+    set({ mentions: [] })
+  },
+
+  setSettingsOpen(v, tab) {
+    set({ settingsOpen: v, ...(v && tab ? { settingsTab: tab } : {}) })
+  },
+
+  setSettingsTab(tab) {
+    set({ settingsTab: tab })
+  },
+
+  openSettingsMismatch(mismatch, place) {
+    set({ settingsMismatch: mismatch, settingsMismatchPlace: place })
+  },
+
+  closeSettingsMismatch() {
+    const place = get().settingsMismatchPlace
+    set({ settingsMismatch: null, settingsMismatchPlace: null })
+    place?.()
+  },
+
+  setExportOpen(v) {
+    set({ exportOpen: v })
+  },
+
+  async refreshExports() {
+    applyExportRows(await window.palmier.listExports())
+  },
+
+  applyExportJobs(jobs) {
+    applyExportRows(jobs)
+  },
+
+  setMarkerSel(ids) {
+    // Selecting markers clears the clip selection, as `beginMarkerDrag` does.
+    set({ markerSel: ids, selection: [] })
+  },
+
+  toggleMarkerSel(id) {
+    const cur = get().markerSel
+    set({
+      markerSel: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
+      selection: []
+    })
+  },
+
+  setMarkerEditor(id) {
+    set({ markerEditorId: id })
+  },
+
+  async addMarker() {
+    const state = get()
+    const timeline = state.snapshot?.doc.timelines.find((t) => t.id === state.activeTimelineId)
+      ?? state.snapshot?.doc.timelines[0]
+    if (!timeline) return
+    // `nextMarkerName()`: "Marker 1", "Marker 2"… skipping names already in use.
+    const used = new Set(timeline.markers.map((m) => m.name))
+    let number = 1
+    while (used.has(`Marker ${number}`)) number++
+    const res = await state.run('manage_markers', {
+      action: 'create',
+      name: `Marker ${number}`,
+      startFrame: Math.round(state.playhead)
+    })
+    if (!res) return
+    try {
+      const receipt = JSON.parse(res.text) as { created?: { markerId?: string } }
+      const id = receipt.created?.markerId
+      if (id) {
+        // The original clears clip selection and opens the editor right away.
+        set({ markerSel: [id], selection: [], markerEditorId: id })
+      }
+    } catch {
+      /* the receipt is not JSON only when the tool errored, which run() already reported */
+    }
+  },
+
+  async addText() {
+    const state = get()
+    const timeline = state.snapshot?.doc.timelines.find((t) => t.id === state.activeTimelineId)
+      ?? state.snapshot?.doc.timelines[0]
+    if (!timeline) return
+    const startFrame = Math.max(0, Math.round(state.playhead))
+    // `Defaults.textDurationSeconds = 3`. No `trackIndex` → `add_texts` opens a fresh top
+    // video track, which is the original's `insertTrack(at: 0, type: .video)`.
+    const endFrame = startFrame + Math.max(1, Math.round(3 * timeline.fps))
+    const res = await state.run('add_texts', { entries: [{ startFrame, endFrame, content: 'Text' }] })
+    if (!res) return
+    try {
+      const receipt = JSON.parse(res.text) as { clips?: { clipId?: string }[] }
+      const ids = (receipt.clips ?? []).map((c) => String(c.clipId ?? '')).filter(Boolean)
+      // `selectedClipIds = [clipId]` — the Inspector lands on the new title.
+      if (ids.length) set({ selection: ids })
+    } catch {
+      /* the receipt is not JSON only when the tool errored, which run() already reported */
+    }
+  },
+
+  async deleteSelectedMarkers() {
+    const state = get()
+    if (!state.markerSel.length) return
+    for (const markerId of [...state.markerSel]) {
+      const res = await state.run('manage_markers', { action: 'delete', markerId })
+      if (!res) return
+    }
+    set({ markerSel: [], markerEditorId: null })
+  }
+}))
+
+// Dev aid (`PALMIER_SHOT=1`): expose the store so main can stage UI states — an
+// open Inspector selection, the marker editor — before capturing a screenshot.
+// Vite replaces `import.meta.env.DEV` with `false` in the production bundle.
+if (import.meta.env.DEV) {
+  ;(window as unknown as { __palmierStore?: typeof useStore }).__palmierStore = useStore
+}
+
+// --------------------------------------------------------------------------
+// derived selectors
+// --------------------------------------------------------------------------
+
+export function useDoc(): ProjectFile | null {
+  return useStore((s) => s.snapshot?.doc ?? null)
+}
+
+export function useManifest(): MediaManifest | null {
+  return useStore((s) => s.snapshot?.manifest ?? null)
+}
+
+export function useTimeline(): Timeline | null {
+  return useStore((s) => {
+    const snap = s.snapshot
+    if (!snap) return null
+    return snap.doc.timelines.find((t) => t.id === s.activeTimelineId) ?? snap.doc.timelines[0] ?? null
+  })
+}
+
+/**
+ * `Timeline.displayFrames` from the Swift model: the authored end of the timeline —
+ * last clip end, extended by any marker — with **no** artificial tail. Keeping this
+ * equal to `get_timeline`'s `totalFrames` means the UI, the MCP view and the exporter
+ * all agree on where the timeline stops.
+ */
+export function timelineFrames(timeline: Timeline | null): number {
+  if (!timeline) return 0
+  let last = 0
+  for (const track of timeline.tracks) for (const clip of track.clips) last = Math.max(last, clipEnd(clip))
+  for (const marker of timeline.markers) {
+    last = Math.max(last, marker.startFrame + Math.max(1, marker.durationFrames))
+  }
+  return Math.max(last, 0)
+}
+
+/**
+ * `EditorViewModel.minZoomScale` — never let a frame fall under 8 px wide, clamped to
+ * `Zoom.min` 0.05 … `Zoom.max` 40. The zoom buttons and the slider both floor against it.
+ * One deviation: Swift returns `Zoom.max` when the timeline has no content, which pins a
+ * fresh project's slider hard right and disables zoom out; this port keeps the ordinary
+ * floor there so the controls stay usable (documented in the README).
+ */
+export function minZoomScale(state: AppState): number {
+  const doc = state.snapshot?.doc
+  const timeline = doc
+    ? doc.timelines.find((t) => t.id === state.activeTimelineId) ?? doc.timelines[0]
+    : null
+  const frames = timelineFrames(timeline)
+  if (frames <= 0) return 0.05
+  return Math.max(0.05, Math.min(40, 8 / frames))
+}
+
+export function findClipIn(timeline: Timeline | null, clipId: string): Clip | null {
+  if (!timeline) return null
+  for (const track of timeline.tracks) {
+    const clip = track.clips.find((c) => c.id === clipId)
+    if (clip) return clip
+  }
+  return null
+}
+
+export function clipTrackIndex(timeline: Timeline | null, clipId: string): number {
+  if (!timeline) return -1
+  return timeline.tracks.findIndex((t) => t.clips.some((c) => c.id === clipId))
+}

@@ -1,0 +1,7213 @@
+/* Palmier Pro for Windows — dark editor chrome. */
+
+:root {
+  --bg: #0d0e11;
+  --bg-1: #131419;
+  --bg-2: #191b21;
+  --bg-3: #20232b;
+  --line: #2a2e38;
+  --line-soft: #22252d;
+  --fg: #e7e9ee;
+  --fg-dim: #9aa1ae;
+  --fg-faint: #6b7180;
+  --accent: #5b8cff;
+  --accent-2: #7aa2ff;
+  --danger: #ff5f6d;
+  --ok: #3ecf8e;
+  --warn: #f5b544;
+  --radius: 6px;
+  --head: 160px;
+  /* `AppTheme.Colors.timecodeAmber` — `#F29933`, the preview's `now` field only. */
+  --tc: #f29933;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.45 "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* ------------------------------------------------------------------ toolbar */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  background: linear-gradient(#171920, #121319);
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-right: 6px;
+}
+
+.brand-mark {
+  color: var(--accent);
+  font-size: 16px;
+}
+
+.brand-name {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.brand-ed {
+  color: var(--fg-faint);
+  font-size: 11px;
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.project-name {
+  color: var(--fg-dim);
+  margin-left: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+  display: inline-block;
+}
+
+.btn {
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 5px 10px;
+  cursor: pointer;
+  color: var(--fg);
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.btn:hover:not(:disabled) {
+  background: #262a34;
+  border-color: #39404d;
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: #4a7af0;
+  color: #fff;
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-2);
+}
+
+.btn.active {
+  background: #2b3550;
+  border-color: var(--accent);
+  color: #cfdcff;
+}
+
+.btn.danger {
+  background: #3a1f25;
+  border-color: #65313b;
+  color: #ffb6bd;
+}
+
+/* Toolbar "Add Marker" flag — `TimelineMarkerShape` from `ToolbarView.markerButton`. */
+.marker-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  padding: 4px;
+  color: var(--fg-dim);
+}
+
+.marker-btn:hover:not(:disabled) {
+  color: var(--fg);
+}
+
+.icon {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 1px 5px;
+  color: var(--fg-dim);
+}
+
+.icon:hover {
+  background: var(--bg-3);
+  color: var(--fg);
+}
+
+.icon.danger:hover {
+  background: #3a1f25;
+  color: var(--danger);
+}
+
+/* `KeyframeControlStrip` — step / stamp / step. The amber is `Accent.timecodeColor`,
+   lit whenever the property sits on a keyframe or carries any. */
+.kf-strip {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.kf-btn {
+  width: 17px;
+  height: 18px;
+  padding: 0;
+  line-height: 1;
+  font-size: 13px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: var(--fg-faint);
+  cursor: pointer;
+}
+
+.kf-btn:hover:not(:disabled) {
+  background: var(--bg-3);
+  color: var(--fg);
+}
+
+.kf-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.kf-btn.kf-diamond {
+  font-size: 11px;
+}
+
+.kf-btn.is-active {
+  color: var(--tc);
+}
+
+/* The header's ◆, lit while lanes are open or a volume keyframe sits under the playhead. */
+.icon.is-on {
+  color: var(--tc);
+}
+
+.mcp-pill {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--fg-dim);
+  letter-spacing: 0.04em;
+}
+
+.mcp-pill.on {
+  color: #b7f5d8;
+  border-color: #245c44;
+  background: #12281f;
+}
+
+.mcp-pill.off {
+  color: #ffc7cb;
+  border-color: #65313b;
+  background: #2a1417;
+}
+
+select,
+.field-num,
+.field-text,
+.panel-search {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 5px 7px;
+  outline: none;
+}
+
+select:focus,
+.field-num:focus,
+.field-text:focus,
+.panel-search:focus {
+  border-color: var(--accent);
+}
+
+/* --------------------------------------------------------------- workspace */
+
+/*
+ * The workspace is a flex row — the agent column, then the preset's own tree. Each preset
+ * rebuilds a different nesting of `.split-row` / `.split-col` (see `WorkspaceBody`), and
+ * every divider between them is a 1 px `.divider` that is both the line and the handle.
+ */
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Fillers take basis 0, not `auto`: with an auto basis a panel's *content* width becomes
+   its flex base size, and the widest content (the toolbar) would then bid against the
+   media column for space instead of scrolling inside it. Fixed-size panels carry their px
+   in `flex-basis`; these three share whatever is left. */
+.preset-root {
+  display: flex;
+  flex: 1 1 0;
+  /* `presetItem.minimumThickness = 400` — the root carries its own floor, agent column or
+     not, so the tree inside it can never be squeezed past what its children need. */
+  min-width: 400px;
+  min-height: 0;
+}
+
+.preset-root.preset-default {
+  flex-direction: column;
+}
+
+.preset-root.preset-media,
+.preset-root.preset-vertical {
+  flex-direction: row;
+}
+
+/* `EditorSplitViewController.applyMaximize` — one leaf fills the root; dividers and
+   siblings collapse with it. */
+.preset-root.preset-max {
+  flex-direction: column;
+}
+
+/* Specificity note: each panel carries its own `flex: 0 0 …` sizing (the split would
+   need it), so the maximize override has to out-rank a bare `.media-panel` class. */
+.preset-root.preset-max > * {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* `PanelFocusRing` — 1 px stroke of `Accent.primary` at 0.55 over 0.2 s ease, on the
+   panel the last pointer press named (`usePanelFocus` moves the class around). */
+.panel-focused {
+  box-shadow: inset 0 0 0 1px rgba(236, 236, 236, 0.55);
+  transition: box-shadow 0.2s ease;
+}
+
+.split-row {
+  display: flex;
+  flex-direction: row;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 320px; /* `Layout.previewMinHeight` */
+}
+
+/* `buildLayout` sets no minimum on this preset's top row — the port keeps a floor so the
+   media panel's header and one row survive a very short window. */
+.split-row.no-min {
+  min-height: 180px;
+}
+
+.split-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The left column is sized by its own divider; everything else in it fills. */
+.preset-vertical > .split-col {
+  flex: 0 1 var(--left-w);
+}
+
+/* ------------------------------------------------------------- dividers */
+
+.divider {
+  flex: none;
+  background: var(--line);
+  position: relative;
+  z-index: 2;
+}
+
+.divider.v {
+  width: 1px;
+  cursor: col-resize;
+}
+
+.divider.h {
+  height: 1px;
+  cursor: row-resize;
+}
+
+/* Widen the hit area without widening the line: the strip is transparent over 12 px on
+   either side, which is what makes 1 px handles grabbable. */
+.divider::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+body.divider-dragging {
+  user-select: none;
+}
+
+body.divider-dragging .divider.v {
+  background: var(--accent);
+}
+
+body.divider-dragging .divider.h {
+  background: var(--accent);
+}
+
+/* ------------------------------------------------- panel split behaviour */
+
+.media-panel {
+  flex: 0 1 var(--media-w);
+  /* `Layout.mediaPanelMin` = 280 + `GenerationPanel.minimumWidthAdjustment`, which is
+     `typeTabWidth` (IconSize.xl 30 + Spacing.lg 14 = 44) + Spacing.xxl 28 → 352. */
+  min-width: 352px;
+}
+
+.inspector {
+  flex: 0 1 var(--inspector-w);
+  min-width: 300px; /* `Layout.inspectorMin` */
+}
+
+/* The vertical preset's left column ends at its own divider, so the inspector there is
+   the flexible side instead. */
+.preset-vertical .inspector {
+  flex: 1 1 auto;
+}
+
+.preview {
+  /* `Layout.previewMinWidth`; the grow/shrink comes from `.preview`'s own rule. The value
+     never relaxes — AppKit's `previewMinWidth` doesn't either — so the window's own floor
+     is sized to hold it (see `minWidth` in `createWindow`). */
+  min-width: 400px;
+}
+
+.timeline-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 var(--timeline-h);
+  min-height: 100px; /* `Layout.timelineMinHeight` */
+  min-width: 0;
+}
+
+/* The pane takes focus from a pointer press so `Tab` has a panel to read. */
+.timeline-pane:focus {
+  outline: none;
+}
+
+/* ------------------------------------------------- timeline pane contents */
+
+.timeline-pane .toolbar {
+  flex: none;
+  /* The toolbar is wider than the narrowest pane it can land in (the Media and Vertical
+     presets put it in a column beside the preview), so it scrolls rather than widening
+     its column: `TimelinePaneView` gives it a fixed height and lets it overflow. Note
+     that this scroller clips anything anchored below the tool row — `overflow-x: auto`
+     coerces `overflow-y` to `auto` (and `clip` downgrades to `hidden` next to a scroll
+     axis), so the ripple chevron menu and the account card anchor from their button's
+     viewport rect with `position: fixed` instead of hanging off their wrapper. */
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+/* ------------------------------------------------------------ media panel */
+
+.media-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-1);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.panel-search {
+  margin: 8px 10px;
+}
+
+/* Search + thumbnail-size menu (`MediaTab`'s display controls, this build's subset). */
+.panel-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 0;
+}
+
+.panel-tools .panel-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A menu opened by a button (⋯ / size) instead of by a right-click. */
+.pop-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.pop-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+}
+
+.ctx-item:disabled {
+  color: var(--fg-faint);
+  cursor: default;
+}
+
+.ctx-item:disabled:hover {
+  background: transparent;
+}
+
+/* Explorer drop target — the port of `MediaPanelDropArea`. `display: contents` leaves the
+   panel's layout exactly as it was while the handlers still see every child's drag events. */
+.panel-drop {
+  display: contents;
+}
+
+.panel-drop.over .media-grid {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* `MediaTab.contextBar` — one 20 px row between the display controls and the grid: the
+   breadcrumb as buttons that are also drop targets, the item count right-aligned. */
+.media-context {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  margin: 6px 10px 0;
+}
+
+.mc-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  flex: 1;
+}
+
+.mc-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mc-sep {
+  font-size: 9px;
+  color: var(--fg-faint);
+  flex: none;
+}
+
+.mc-chip {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--fg-faint);
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+  min-width: 0;
+}
+
+.mc-chip:hover {
+  background: var(--line-soft);
+}
+
+/* The leaf chip is the folder we are standing in: `FontSize.xs`, semibold, primary. */
+.mc-chip.leaf {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.mc-chip.over {
+  background: var(--line-soft);
+  box-shadow: inset 0 0 0 2px rgba(91, 140, 255, 0.8);
+}
+
+.mc-count {
+  margin-left: auto;
+  font-size: 9px;
+  color: var(--fg-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The asset grid — `MediaTab.gridDimensions(for:)`: `md` of padding each side and at the
+   bottom, `md` gaps, fixed-width tiles that wrap into whole columns. */
+.media-grid {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 10px;
+  overflow: auto;
+  flex: 1;
+  padding: 0 10px 10px;
+}
+
+.media-item {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: grab;
+}
+
+/* The 16:9 window: artwork, badges, and the 2 px selection ring. */
+.mi-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #000;
+}
+
+.media-item[data-selected] .mi-thumb {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* `FolderTileView` — the same 16:9 window, but filled and holding the glyph instead of a
+   thumbnail, with the child count as a capsule badge top-right (≤999, then `999+`). */
+.mi-folder-thumb {
+  background: rgba(255, 255, 255, 0.04);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mi-folder-icon {
+  width: 36px;
+  height: 36px;
+  fill: var(--accent);
+  fill-opacity: 0.8;
+}
+
+.mi-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 999px;
+  padding: 2px 6px;
+  line-height: 1;
+}
+
+/* A tile-drag resting over a folder tile — `Color.accent.opacity(0.8)`, 2 px. */
+.media-item[data-drop] .mi-thumb {
+  box-shadow: inset 0 0 0 2px rgba(91, 140, 255, 0.8);
+}
+
+.mi-video,
+.mi-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mi-icon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.mi-offline {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.mi-offline-mark {
+  color: #e54f4f;
+  font-size: 14px;
+}
+
+.mi-offline-text {
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* `thumbnailBadges` — the "AI" capsule at the top-leading corner. */
+.mi-ai {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* `hoverActions` — the "Add to chat" button, plus this port's "Add at playhead". */
+.mi-actions {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: none;
+  gap: 4px;
+}
+
+.media-item:hover .mi-actions {
+  display: flex;
+}
+
+.mi-act {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0.5px solid rgba(255, 255, 255, 0.34);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mi-act:hover {
+  background: rgba(0, 0, 0, 0.8);
+}
+
+/* `durationOverlay` / `tileBadge()` — a capsule 4 px off each edge. */
+.mi-dur {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 8px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+/* `isOnTimeline` — the 2 px capsule under a tile already cut into the timeline. */
+.mi-tl {
+  height: 2px;
+  border-radius: 1px;
+}
+
+.mi-name-wrap {
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+
+.mi-name {
+  display: block;
+  font-size: 9px;
+  line-height: 1.2;
+  color: var(--fg-dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.media-item[data-selected] .mi-name {
+  color: var(--accent);
+}
+
+/* Inline rename — the port of `InlineRenameField`. */
+.mi-rename {
+  width: 100%;
+  min-width: 0;
+  padding: 1px 4px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--bg-1);
+  color: var(--fg);
+  font: inherit;
+  font-size: 9px;
+}
+
+/* `TimelineTileView` — the film.stack placeholder (36 px, muted) on the subtle fill. */
+.mi-tl-icon {
+  width: 36px;
+  height: 36px;
+  fill: none;
+  stroke: var(--fg-faint);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* `tileBadge()` top-leading — `MediaOverlay.secondary` (white 80 %), `primary` when active. */
+.mi-type {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  display: flex;
+  align-items: center;
+  padding: 3px 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.8);
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.mi-type svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mi-type.active {
+  color: #fff;
+}
+
+/* `TimelineTileView` name row — the `Accent.primary` active dot before the name. */
+.mi-dot {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+/* `marqueeOverlay` — a dashed hairline over a faint fill, following the pointer. */
+.media-marquee {
+  position: fixed;
+  z-index: 70;
+  pointer-events: none;
+  border: 1px dashed rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* `MatteSheet` — `AppTheme.Matte.sheetWidth` is 280. */
+.matte-sheet {
+  width: 280px;
+}
+
+.matte-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.matte-label {
+  width: 52px;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.matte-row select {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--fg);
+  padding: 4px 6px;
+}
+
+.matte-color {
+  flex: 1;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+
+.matte-size {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.matte-create {
+  width: 100%;
+}
+
+/* Media tile context menu — `AssetThumbnailView.contextMenuItems`. */
+.ctx-menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 190px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ctx-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ctx-item:hover {
+  background: var(--bg-3);
+}
+
+.ctx-item.danger {
+  color: var(--danger);
+}
+
+.ctx-item.danger:hover {
+  background: #3a1f25;
+}
+
+.ctx-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--line);
+}
+
+/* `Move to Folder` flyout — the port of the original's nested SwiftUI `Menu`. */
+.ctx-item.has-sub {
+  position: relative;
+  padding-right: 24px;
+}
+
+.ctx-arrow {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+.ctx-menu.ctx-sub {
+  position: absolute;
+  top: -5px;
+  left: calc(100% + 2px);
+  display: none;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.ctx-item.has-sub:hover > .ctx-sub,
+.ctx-item.has-sub:focus-within > .ctx-sub {
+  display: flex;
+}
+
+/* Signed-out `AI Edit`, and destinations that are already current. */
+.ctx-item.disabled,
+.ctx-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ctx-item.disabled:hover,
+.ctx-item:disabled:hover {
+  background: transparent;
+}
+
+/* Checked state — the `.on` NSMenuItem in the original's Switch Angle flyout. */
+.ctx-item.checked {
+  position: relative;
+  padding-left: 24px;
+}
+
+.ctx-item.checked::before {
+  content: '✓';
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+.panel-empty,
+.insp-empty {
+  color: var(--fg-faint);
+  padding: 18px 14px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.panel-empty span,
+.insp-empty span {
+  display: block;
+  color: var(--fg-faint);
+  opacity: 0.8;
+}
+
+/* Inside the media grid it must fill a whole row of the flex layout. */
+.media-grid .panel-empty {
+  flex: 1 0 100%;
+}
+
+/* `MediaTab+Search` — the sectioned results view: `momentHeader` title rows (6 px/12 px
+   with the container's 10), full-width spoken rows carrying the hit's frame and the 2 px
+   accent border, and the centred "No matches for …" note 24 px down. */
+.media-grid.searching {
+  padding-top: 6px;
+}
+
+.ms-header {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 2px;
+  color: var(--fg-dim);
+  font-size: 10px;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  text-align: left;
+}
+
+button.ms-header {
+  cursor: default;
+}
+
+button.ms-header.collapsible {
+  cursor: pointer;
+}
+
+button.ms-header.collapsible:hover {
+  color: var(--fg);
+}
+
+.ms-chev {
+  flex: none;
+  font-size: 9px;
+  line-height: 1;
+}
+
+.ms-ic {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ms-count {
+  color: var(--fg-faint);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-row {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  /* Full-bleed: the accent border runs panel edge to edge, like the original's overlay
+     on a row whose own `md` padding is inside it (the grid container pads `md` already). */
+  margin: 0 -10px;
+  padding: 0 10px;
+  cursor: grab;
+  border-radius: 6px;
+}
+
+.ms-row[data-selected] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.ms-thumb {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-3);
+  border-radius: 6px;
+  overflow: hidden;
+  object-fit: cover;
+}
+
+.ms-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ms-line {
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--fg);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ms-meta {
+  font-size: 9px;
+  color: var(--fg-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ms-none {
+  flex: 1 0 100%;
+  text-align: center;
+  padding-top: 24px;
+  color: var(--fg-faint);
+  font-size: 11px;
+}
+
+.insp-empty strong {
+  display: block;
+  font-size: 13px;
+  color: var(--fg-dim);
+  margin-bottom: 6px;
+}
+
+.panel-foot {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 12px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 11px;
+  color: var(--fg-faint);
+}
+
+/* ---------------------------------------------------------------- preview */
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  background: #07080a;
+}
+
+.preview-stage {
+  position: relative;
+  flex: 1;
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.preview-canvas {
+  max-width: 100%;
+  max-height: 100%;
+  background: #000;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+}
+
+/* Transform overlay + tap-to-select — `TransformOverlayView` / `PreviewHitTester`:
+   a white 0.55 / 1 px border around the clip's rect with 8 px solid corner handles
+   (cursor per corner), 1 px timecode-amber center guides while a snap holds, and an
+   invisible full-canvas catcher carrying the original's SpatialTapGesture. The layer
+   sits exactly on the canvas rect (z 2), under the slip two-up (z 3). */
+.pv-overlay {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.pv-catcher {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.pv-box {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+}
+
+.pv-handle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.55);
+  touch-action: none;
+}
+
+.pv-tl {
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  cursor: nwse-resize;
+}
+
+.pv-tr {
+  right: 0;
+  top: 0;
+  transform: translate(50%, -50%);
+  cursor: nesw-resize;
+}
+
+.pv-bl {
+  left: 0;
+  bottom: 0;
+  transform: translate(-50%, 50%);
+  cursor: nesw-resize;
+}
+
+.pv-br {
+  right: 0;
+  bottom: 0;
+  transform: translate(50%, 50%);
+  cursor: nwse-resize;
+}
+
+.pv-guide {
+  position: absolute;
+  background: var(--tc);
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.pv-guide-v {
+  width: 1px;
+}
+
+.pv-guide-h {
+  height: 1px;
+}
+
+/* --- Crop overlay (CropOverlayView) ------------------------------------------------
+   The group IS the clip box, rotated about its center as one piece: the dim bands and
+   thirds are computed in unrotated clip space inside it. Colors are the original's —
+   dim = black @0.55 (MediaOverlay @ Opacity.strong), border = 1.5px of the timecode
+   accent (--tc = Colors.timecodeAmber), thirds = 1px of the same accent @0.35. Handles
+   are 8x8 solid accent squares with the DEFAULT cursor: the original deliberately puts
+   no frameResize pointer style on crop handles (unlike the transform layer's). */
+.cr-group {
+  position: absolute;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.cr-dim {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.cr-third {
+  position: absolute;
+  background: rgba(242, 153, 51, 0.35);
+  pointer-events: none;
+}
+
+.cr-third-v {
+  width: 1px;
+}
+
+.cr-third-h {
+  height: 1px;
+}
+
+.cr-border {
+  position: absolute;
+  border: 1.5px solid var(--tc);
+  pointer-events: none;
+}
+
+/* Interior grab area — NSCursor.openHand on hover, held for the whole pan. */
+.cr-pan {
+  position: absolute;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.cr-handle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--tc);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+/* The Inspector Crop row's aspect menu. */
+.cr-aspect {
+  flex: 0 1 auto;
+  min-width: 84px;
+}
+
+/* The key-color sampler's full-canvas catcher — `ChromaKeySamplerOverlayView` draws
+   nothing; the crosshair is the whole cursor story and dies with the unmount. */
+.km-catcher {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* Caption preview layer — `CaptionPreviewOverlay`: center guides while the center sits
+   on an axis (timecode hairline at Opacity.prominent), the synthetic render composited
+   at canvas backing size, an invisible grab target (IconSize.xl minimum, grab cursors),
+   and the Preview tag (xs/medium, surface@0.8, hairline, radius 6, height 24). Only the
+   target takes pointers; everything else falls through to the tap guard below. */
+.cap-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.cap-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cap-guide {
+  position: absolute;
+  background: var(--tc);
+  opacity: 0.8;
+}
+
+.cap-guide-v {
+  left: 50%;
+  top: 0;
+  width: 0.5px;
+  height: 100%;
+}
+
+.cap-guide-h {
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 0.5px;
+}
+
+.cap-drag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.cap-drag.grabbing {
+  cursor: grabbing;
+}
+
+.cap-tag {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0.5px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-1) 80%, transparent);
+  backdrop-filter: blur(4px);
+  color: var(--fg);
+  font-size: 10px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.preview-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--fg-dim);
+  text-align: center;
+  pointer-events: none;
+}
+
+.preview-empty span {
+  color: var(--fg-faint);
+  max-width: 420px;
+}
+
+/* Scrub strip — `PreviewContainerView.scrubBar`: a 12 px hit strip over a 3 px capsule
+   (4 px while hovered or dragged), the thumb 6 px out and 10 px over. Both live on
+   `Anim.hover` (0.15 s ease-out). It is a plain press-target, not a slider control —
+   no keyboard of its own, exactly as the original's DragGesture has none. */
+.preview-scrub {
+  position: relative;
+  flex: 0 0 12px;
+  height: 12px;
+  cursor: pointer;
+}
+
+.preview-scrub .scrub-track,
+.preview-scrub .scrub-progress {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 3px;
+  border-radius: 999px;
+  transition: height 0.15s ease-out;
+}
+
+.preview-scrub .scrub-track {
+  right: 0;
+  background: rgba(231, 233, 238, 0.1);
+}
+
+.preview-scrub .scrub-progress {
+  background: var(--fg);
+}
+
+.preview-scrub .scrub-thumb {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: var(--fg);
+  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.3);
+  transition: width 0.15s ease-out, height 0.15s ease-out, margin-left 0.15s ease-out;
+}
+
+.preview-scrub:hover .scrub-track,
+.preview-scrub:hover .scrub-progress,
+.preview-scrub.scrubbing .scrub-track,
+.preview-scrub.scrubbing .scrub-progress {
+  height: 4px;
+}
+
+.preview-scrub:hover .scrub-thumb,
+.preview-scrub.scrubbing .scrub-thumb {
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+}
+
+/* Transport row — `PreviewContainerView.transportButtons`: timecode flush left, five
+   28 × 28 icon buttons centred, accessories flush right, whole row 36 px tall. */
+.preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 6px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--bg-1);
+}
+
+.timecode {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  margin-left: 2px;
+  white-space: nowrap;
+}
+
+.timecode .tc-now {
+  color: var(--tc);
+}
+
+.timecode .tc-sep {
+  color: var(--fg-faint);
+}
+
+.timecode .tc-total {
+  color: var(--fg-dim);
+}
+
+.preview-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-dim);
+  cursor: pointer;
+  transition: background 0.15s ease-out, color 0.15s ease-out;
+}
+
+.tr-btn:hover:not(:disabled) {
+  background: rgba(231, 233, 238, 0.08);
+  color: var(--fg);
+}
+
+.tr-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.preview-accessory {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.preview-meta {
+  color: var(--fg-faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* Slip two-up — `SlipTwoUpView`: black stage over the compositor canvas, two equal
+   panes 2 px apart, each under a Start/End chip of label + monospaced timecode.
+   Pointer events pass straight through; it is a read-out, not a control. */
+.preview-two-up {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  gap: 2px;
+  background: #000;
+  pointer-events: none;
+}
+
+.two-up-pane {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.two-up-pane canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.two-up-chip {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.two-up-chip b {
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.two-up-chip i {
+  font-style: normal;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* --------------------------------------------------------------- timeline */
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  /* Sized by `.timeline-pane`'s split: the pane takes `--timeline-h`, this fills it. */
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--bg-1);
+}
+
+.tl-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+/* The zoom slider moved into the toolbar (`ToolbarView`'s minus/slider/plus cluster),
+   so this slot now styles that control instead of the timeline header's old label. */
+.toolbar-zoom {
+  width: 110px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.tl-hint {
+  color: var(--fg-faint);
+  font-size: 11px;
+}
+
+.tl-scroll {
+  position: relative;
+  overflow: auto;
+  flex: 1;
+}
+
+/* The lanes row: the scroller plus the audio meter docked at its right edge
+   (`TimelinePaneView`'s HStack — `AudioMeterView` sits beside the container). */
+.tl-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Audio meter — `AudioMeterView`: 32 px panel, two 8 px bars + gap + ruler ticks
+   in a 22 px content box, tap to reset the clipping latch. */
+.audio-meter {
+  width: 32px; /* AppTheme.AudioMeter.panelWidth */
+  flex: none;
+  box-sizing: border-box;
+  border-left: 1px solid var(--line);
+  background: var(--bg-1);
+  padding: 6px 4px; /* AppTheme.Spacing.sm / Spacing.xs */
+  cursor: pointer;
+  user-select: none;
+}
+.audio-meter canvas {
+  display: block;
+  width: 22px; /* bars (16) + gap (2) + major tick (4) */
+  height: 100%;
+}
+
+.tl-inner {
+  position: relative;
+  min-width: 100%;
+}
+
+.tl-row {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--line-soft);
+  position: relative;
+}
+
+.tl-head {
+  width: var(--head);
+  min-width: var(--head);
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--bg-2);
+  border-right: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* `timelineTrackHeaderReorderLeadingInset` (9) … the column's own right margin, which
+     also keeps the buttons clear of the width handle that lives at its inner edge. */
+  padding: 0 10px 0 9px;
+  font-size: 12px;
+  /* sticky is itself a positioned box, so the strip, the two drag handles and the rename
+     field can all be placed against this header's own padding box */
+}
+
+.tl-ruler-row {
+  height: 26px;
+}
+
+.tl-ruler-head {
+  background: var(--bg-2);
+}
+
+.tl-ruler {
+  position: relative;
+  height: 26px;
+  cursor: pointer;
+  background: var(--bg-2);
+}
+
+.tl-tick {
+  position: absolute;
+  top: 0;
+  height: 26px;
+  font-size: 10px;
+  color: var(--fg-faint);
+  padding-left: 4px;
+  border-left: 1px solid var(--line);
+  /* markers occupy the top ~13px of the ruler — push tick labels to the floor */
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 3px;
+}
+
+.tl-tick i {
+  display: none;
+}
+
+.tl-track-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-dim);
+}
+
+/* `TimelineClipColor` — the strip that marks this track's colour at the column's edge. */
+.tl-strip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+}
+
+/* `line.3.horizontal` — the reorder grip (open-hand cursor on hover in the original). */
+.tl-grip {
+  flex: 0 0 auto;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--fg-faint);
+  cursor: grab;
+  user-select: none;
+}
+
+.tl-grip:hover {
+  color: var(--fg-dim);
+}
+
+/* The inline name editor `TimelineHeaderView` opens on a double-click of the label. */
+.tl-rename {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 1px 4px;
+  outline: none;
+}
+
+/* Three buttons have to fit the same 160px column the original draws them in. */
+.tl-track-actions {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.tl-track-actions .icon {
+  padding: 1px 3px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* Keyframe lanes aren't in this build (README gap #14) — the button ships dimmed, not gone. */
+.tl-track-actions .icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tl-track-actions .icon:disabled:hover {
+  background: transparent;
+  color: var(--fg-dim);
+}
+
+/* `TimelineHeaderResizeHandleView` — the column's own width handle, kept inside it. */
+.tl-head-width {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+}
+
+/* `hitTestResizeHandle` — a 6px strip straddling this row's bottom edge. */
+.tl-head-height {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 6px;
+  cursor: ns-resize;
+  z-index: 2;
+}
+
+/* `TimelineHeaderView.draw` / `TimelineView.draw` — the 2px video/audio zone boundary
+   (`Border.divider` at 0.35 → rgba 0.084): one line across header and lanes alike. */
+.tl-zone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.084);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.tl-lane {
+  position: relative;
+  flex: 1;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0,
+      transparent 59px,
+      rgba(255, 255, 255, 0.03) 59px,
+      rgba(255, 255, 255, 0.03) 60px
+    );
+}
+
+.tl-lane.is-hidden {
+  opacity: 0.4;
+}
+
+/* --- keyframe lanes -------------------------------------------------------
+   `TimelineKeyframeLaneHeaderControl` lays a cell into the header column and
+   `TimelineView` paints the body beside it: one segment per clip, one amber
+   diamond per keyframe. Rows are `.tl-row`s, so the sticky header scrolls
+   with the track rows above them. */
+.tl-lane-row .tl-head {
+  background: var(--bg-2);
+  gap: 4px;
+  padding: 0 6px 0 9px;
+  overflow: hidden;
+}
+
+/* Timecode amber, not the track's zone colour. */
+.tl-lane-strip {
+  background: var(--tc);
+}
+
+.tl-lane-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--fg-dim);
+}
+
+.tl-lane-value {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-lane-body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  user-select: none;
+  /* the same 60px grid the clip lane carries */
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0,
+      transparent 59px,
+      rgba(255, 255, 255, 0.03) 59px,
+      rgba(255, 255, 255, 0.03) 60px
+    );
+}
+
+.tl-lane-seg {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+}
+
+.tl-lane-seg.is-selected {
+  background: rgba(91, 140, 255, 0.16);
+  border-color: rgba(91, 140, 255, 0.55);
+}
+
+/* `supportsKeyframes == false` — drawn muted, exactly as `TimelineView` fills it. */
+.tl-lane-seg.is-off {
+  opacity: 0.45;
+}
+
+.tl-kf {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  margin-left: -4.5px;
+  background: var(--tc);
+  transform: rotate(45deg);
+  border-radius: 1.5px;
+  cursor: grab;
+}
+
+.tl-kf.is-dragging {
+  cursor: grabbing;
+  box-shadow: 0 0 0 3px rgba(242, 153, 51, 0.25);
+}
+
+.tl-clip {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  border-radius: 5px;
+  background: #2b3245;
+  border: 1px solid #3c4560;
+  overflow: hidden;
+  cursor: grab;
+  font-size: 11px;
+  white-space: nowrap;
+  color: #dbe1f2;
+}
+
+/* Clip fills ride `--tl-clip-*` (Settings ▸ Appearance ▸ Timeline colors): an override
+   replaces the color, an absent property falls back to the palette this build ships. */
+.tl-clip.type-video {
+  background: var(--tl-clip-video, #2b3245);
+}
+
+.tl-clip.type-audio {
+  background: var(--tl-clip-audio, #243b33);
+  border-color: #2f5647;
+  color: #bfe8d5;
+}
+
+.tl-clip.type-image {
+  background: var(--tl-clip-image, #3a2f47);
+  border-color: #50406420;
+  border-color: #52436a;
+  color: #e2d5f5;
+}
+
+.tl-clip.type-text,
+.tl-clip.type-caption {
+  background: var(--tl-clip-text, #44352a);
+  border-color: #6a5340;
+  color: #f4e3cf;
+}
+
+.tl-clip.type-sequence {
+  background: var(--tl-clip-sequence, #2b3f4a);
+  border-color: #3c5a69;
+  color: #cfe9f2;
+}
+
+.tl-clip.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* `ClipRenderer.drawLabelBar` — a 16px bar across the clip's top carrying the
+   name and duration timecode; the body visuals live below it. Width gating
+   (56px unselected / 32px selected) happens in Timeline.tsx (`showsLabel`). */
+.tl-clip-label {
+  position: absolute;
+  left: 7px;
+  right: 4px;
+  top: 0;
+  height: 16px;
+  line-height: 16px;
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Body visuals under the label bar — `ClipRenderer`'s layout zones. The host is
+   measured by `useBox` (ResizeObserver), so borders, row drags and zoom never
+   need geometry math in the components. The clip's own overflow clips tiles to
+   its rounded corners, exactly like the original's CGPath clip. */
+.tl-clip-viz {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 16px;
+  bottom: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tl-clip-viz > * {
+  position: absolute;
+  inset: 0;
+}
+
+.tl-wave {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tl-filmstrip {
+  overflow: hidden;
+}
+
+.tl-filmstrip img {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* `drawTiledImage` — one tile per body-height of aspect, repeating to the right. */
+.tl-imgtiles {
+  background-repeat: repeat-x;
+  background-size: auto 100%;
+  background-position: 0 0;
+}
+
+/* `ClipRenderer.drawOffsetBadge` — out-of-sync frames on linked clips, a red pill
+   at the clip's top-right (`MediaOverlay.error` on white text, above the label). */
+.tl-offset-badge {
+  position: absolute;
+  top: 2px;
+  right: 9px; /* the 7px trim handle + `Spacing.xxs` */
+  height: 13px;
+  padding: 0 4px; /* `timelineBadgePadH` */
+  line-height: 13px;
+  border-radius: 3px; /* `Radius.xs` */
+  background: #e54f4f;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.tl-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+}
+
+.tl-handle.left {
+  left: 0;
+}
+
+.tl-handle.right {
+  right: 0;
+}
+
+.tl-handle:hover {
+  background: rgba(91, 140, 255, 0.55);
+}
+
+.tl-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #ff4d61;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.tl-playhead-cap {
+  position: absolute;
+  top: 0;
+  left: -5px;
+  width: 11px;
+  height: 11px;
+  background: #ff4d61;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* Razor guide — `TimelineInputController.razorPreviewFrame`: the frame the next click cuts. */
+.tl-razor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #ffd166;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* Slip drag feedback. The original previews the two-up viewer instead; this build has
+   no live viewer preview yet (README), so the gesture reports its own frame count. */
+.tl-slip-badge {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(15, 18, 26, 0.92);
+  border: 1px solid var(--accent);
+  color: #cfdcff;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Glyph tool buttons read as squares, like the original's icon-sized controls. */
+.btn.tool {
+  min-width: 30px;
+  padding: 5px 7px;
+  color: var(--fg-dim);
+}
+
+.btn.tool.active {
+  color: #cfdcff;
+}
+
+/* The marker button's ripple chevron menu hangs off the toolbar. */
+.ripple-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.ripple-toggle {
+  padding-left: 4px;
+  padding-right: 4px;
+  font-size: 10px;
+}
+
+/* ------------------------------------------------------------------ markers */
+
+.tl-marker {
+  position: absolute;
+  top: 0;
+  height: 12px;
+  cursor: grab;
+  z-index: 4;
+}
+
+.tl-marker svg {
+  display: block;
+  overflow: visible;
+}
+
+.tl-marker.selected {
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.85));
+}
+
+.tl-marker.editing {
+  cursor: pointer;
+}
+
+.tl-marker-label {
+  position: absolute;
+  left: 50%;
+  top: 13px;
+  transform: translateX(-50%);
+  max-width: 160px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  color: var(--fg-dim);
+  font-size: 10px;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  display: none;
+}
+
+.tl-marker:hover .tl-marker-label,
+.tl-marker.selected .tl-marker-label {
+  display: block;
+}
+
+/* --------------------------------------------------------- marker editor */
+
+.marker-editor-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: transparent;
+}
+
+.marker-editor {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  transform: translate(-50%, -50%);
+  width: 320px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.me-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.me-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.me-row-top {
+  align-items: flex-start;
+}
+
+.me-label {
+  width: 74px;
+  min-width: 74px;
+  color: var(--fg-dim);
+  font-size: 12px;
+}
+
+.me-row > .field-text:not(.me-comments) {
+  flex: 1;
+}
+
+.me-comments {
+  width: 100%;
+  height: 54px;
+  min-height: 54px;
+  padding: 6px 8px;
+  resize: vertical;
+  font: inherit;
+  font-size: 12px;
+}
+
+.me-field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--fg-dim);
+}
+
+.me-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.me-color {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.me-color.active {
+  box-shadow: 0 0 0 2px var(--fg);
+  border-color: transparent;
+}
+
+.me-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Speed slider + reset button (Inspector › Timing). */
+.speed-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.speed-row input[type='range'] {
+  flex: 1;
+  min-width: 0;
+}
+
+.speed-row .btn {
+  min-width: 42px;
+}
+
+/* ---------------------------------------------- multicam (Inspector › Multicam) */
+
+/* `MulticamTab.memberRow` — kind chip, angle label, master star, sync readout. */
+.mc-members {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mc-member {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Chip colours follow `AppTheme.TrackColor` (video / audio / systemRed). */
+.mc-kind {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.mc-kind-angle {
+  background: #2b3245;
+  border: 1px solid #3c4560;
+  color: #dbe1f2;
+}
+
+.mc-kind-mic {
+  background: #243b33;
+  border: 1px solid #2f5647;
+  color: #bfe8d5;
+}
+
+.mc-kind-both {
+  background: #ff453a;
+  border: 1px solid #ff453a;
+  color: #ffffff;
+}
+
+.mc-angle {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mc-star {
+  flex: none;
+  font-size: 10px;
+  color: #4094ff;
+}
+
+.mc-sync {
+  flex: none;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-faint);
+}
+
+.mc-warn {
+  flex: none;
+  font-size: 11px;
+  color: var(--danger, #ff5c66);
+}
+
+/* -------------------------------------------------------------- inspector */
+
+.inspector {
+  background: var(--bg-1);
+  overflow: auto;
+  min-height: 0;
+}
+
+.insp-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.insp-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insp-title em {
+  color: var(--fg-faint);
+  font-style: normal;
+  font-size: 11px;
+}
+
+.badge {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--bg-3);
+  color: var(--fg-dim);
+  border: 1px solid var(--line);
+}
+
+.insp-section {
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.insp-head {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  padding: 9px 12px;
+  cursor: pointer;
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+}
+
+.insp-head:hover {
+  background: var(--bg-2);
+}
+
+.chev {
+  display: inline-block;
+  width: 12px;
+  color: var(--fg-faint);
+  transition: transform 0.12s;
+}
+
+.chev.open {
+  transform: rotate(90deg);
+}
+
+.insp-body {
+  padding: 2px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.insp-foot {
+  padding: 10px 12px;
+  font-size: 11px;
+  color: var(--fg-faint);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field > label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.field.inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.field-num {
+  width: 76px;
+  padding: 2px 5px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* number field + `KeyframeControlStrip`, parked as one unit on the label row */
+.field-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.field input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.field-text {
+  width: 100%;
+  resize: vertical;
+}
+
+/* `TextContentField` bows out of a batch selection — the original dims it to
+   `Opacity.medium` and refuses the edit there. */
+.field-text:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+
+.row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.kv b {
+  text-align: right;
+  color: var(--fg);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.swatch input[type="color"] {
+  width: 34px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.fx-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fx-list li {
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  padding: 8px;
+}
+
+.fx-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.fx-name {
+  flex: 1;
+  font-size: 12px;
+  color: var(--accent-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fx-add {
+  width: 100%;
+}
+
+/* ------------------------------------------------------------------ toast */
+
+/* Top-right notification: appears for a few seconds after a job finishes, then goes —
+   the sheet's queue (and the toast's action) are the durable surfaces now, so nothing
+   stays parked in the toolbar. */
+.toast {
+  position: fixed;
+  right: 16px;
+  top: 16px;
+  max-width: 520px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: #1c2029;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+  z-index: 50;
+  user-select: text;
+}
+
+.toast.error {
+  border-left-color: var(--danger);
+  background: #241a1d;
+}
+
+.toast span {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Inline action on a toast (the export toast's "Show warnings"). */
+.toast .toast-action {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: rgba(91, 140, 255, 0.12);
+  border: 1px solid rgba(91, 140, 255, 0.45);
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.toast .toast-action:hover {
+  background: rgba(91, 140, 255, 0.22);
+  border-color: var(--accent);
+}
+
+/* scrollbars */
+::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2c313c;
+  border-radius: 6px;
+  border: 3px solid var(--bg);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3a4150;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ------------------------------------------------------- agent chat panel */
+
+/* The agent column is the root split's first item — leftmost and full height, exactly
+   where `buildLayout` adds it; its divider to the preset sits to its right. */
+.agent-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 var(--agent-w);
+  min-width: 240px; /* `Layout.agentPanelMin` */
+  max-width: 640px; /* `Layout.agentPanelMax` */
+  background: var(--bg-1);
+}
+
+.agent-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.agent-title {
+  font-weight: 600;
+  padding-left: 4px;
+}
+
+.agent-sessions {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The messages scroller sits in a relative wrapper so the scroll-to-latest
+   button overlays the *visible* corner (the original's `.overlay(alignment:
+   .bottomTrailing)` on the ScrollView), not the scrolling content. */
+.agent-msgwrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.agent-latest {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  color: var(--fg-dim);
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  animation: agent-latest-in 0.15s ease-out;
+  z-index: 5;
+}
+
+.agent-latest:hover {
+  color: var(--fg);
+  border-color: #38404f;
+}
+
+@keyframes agent-latest-in {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.agent-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* The empty branch — centered like the original's `frame(maxWidth: .infinity,
+   maxHeight: .infinity, alignment: .center)` wrapper around `emptyState`. */
+.agent-emptywrap {
+  margin: auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+/* `AgentPanelView.starterPrompts` — the vertical card list under its title. */
+.agent-starters {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.agent-starters-title {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg-dim);
+}
+
+.agent-starter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-starter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.agent-starter:hover {
+  background: var(--bg-3);
+  border-color: var(--line);
+}
+
+.agent-starter-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  color: var(--fg-faint);
+}
+
+.agent-starter-title {
+  flex: 1;
+  line-height: 1.35;
+}
+
+/* `missingKeyState` — credits capsule · honest note · sign-ups line · key link. */
+.agent-nokey {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px;
+  width: 100%;
+}
+
+/* Footer instance (direct child of the panel): a band above the input box —
+   the empty-state instance lives inside `.agent-emptywrap` and stays bare. */
+.agent-panel > .agent-nokey {
+  background: var(--bg-2);
+  border-top: 1px solid var(--line-soft);
+}
+
+.agent-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.agent-cta-error {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--danger);
+  background: rgba(255, 95, 109, 0.08);
+  border: 1px solid rgba(255, 95, 109, 0.3);
+  border-radius: var(--radius);
+  padding: 6px 9px;
+  max-width: 320px;
+}
+
+.agent-nokey-note {
+  font-size: 11.5px;
+  color: var(--fg-faint);
+}
+
+.agent-nokey-link {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--fg-dim);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: underline;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.agent-nokey-link:hover {
+  background: var(--bg-3);
+  color: var(--fg);
+}
+
+.agent-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 8px 10px;
+  border-radius: 8px;
+  max-width: 96%;
+  user-select: text;
+  font-size: 12.5px;
+}
+
+.agent-msg.user {
+  align-items: flex-end;
+}
+
+.agent-msg.user .agent-text {
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+}
+
+.agent-msg.assistant {
+  align-items: flex-start;
+}
+
+.agent-msg.assistant .agent-text {
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+}
+
+.agent-tool {
+  width: 100%;
+  max-width: 96%;
+}
+
+.agent-tool-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 12px;
+  text-align: left;
+}
+
+.agent-tool-chip:hover {
+  border-color: #38404f;
+}
+
+.agent-tool-status {
+  font-weight: 700;
+}
+
+.agent-tool.running .agent-tool-status {
+  color: var(--accent-2);
+  animation: agent-pulse 1s ease-in-out infinite;
+}
+
+.agent-tool.ok .agent-tool-status {
+  color: var(--ok);
+}
+
+.agent-tool.error .agent-tool-status {
+  color: var(--danger);
+}
+
+.agent-tool-name {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  color: var(--fg);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-tool-arrow {
+  color: var(--fg-faint);
+  font-size: 10px;
+}
+
+.agent-tool-result {
+  margin: 4px 0 0;
+  padding: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  font-size: 11px;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  font-family: Consolas, "Cascadia Mono", monospace;
+}
+
+.agent-waiting {
+  color: var(--fg-faint);
+  font-size: 12px;
+  font-style: italic;
+  padding: 2px 6px;
+}
+
+.agent-waiting .dots {
+  animation: agent-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes agent-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+.agent-input {
+  border-top: 1px solid var(--line-soft);
+  background: var(--bg-2);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-input textarea {
+  resize: none;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px;
+  min-height: 58px;
+  outline: none;
+}
+
+.agent-input textarea:focus {
+  border-color: var(--accent);
+}
+
+.agent-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* `AgentInputBox.bottomBar` leading tools — model · effort · BYOK lamp. */
+.agent-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.agent-pick-select {
+  background: var(--bg);
+  color: var(--fg-dim);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  font-size: 11.5px;
+  padding: 3px 4px;
+  max-width: 138px;
+  outline: none;
+  cursor: pointer;
+}
+
+.agent-pick-select:hover:not(:disabled) {
+  border-color: var(--line);
+  color: var(--fg);
+}
+
+.agent-pick-select:focus {
+  border-color: var(--accent);
+}
+
+.agent-pick-select:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.agent-effort {
+  max-width: 96px;
+}
+
+.agent-pick-logo {
+  flex: none;
+  display: block;
+  border-radius: 3px;
+}
+
+.agent-byok {
+  display: inline-flex;
+  flex: none;
+  color: var(--fg-faint);
+}
+
+.agent-byok:hover {
+  color: var(--fg-dim);
+}
+
+.agent-hint {
+  font-size: 11px;
+  color: var(--fg-faint);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------ settings modal */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.modal {
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  width: 540px;
+  max-width: 92vw;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.settings-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 64vh;
+  overflow-y: auto;
+}
+
+.settings-dialog .field span {
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.settings-dialog .field em {
+  color: var(--fg-faint);
+  font-style: normal;
+  font-weight: 400;
+}
+
+.settings-dialog .field input,
+.settings-dialog .field select {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  outline: none;
+}
+
+.settings-dialog .field input:focus,
+.settings-dialog .field select:focus {
+  border-color: var(--accent);
+}
+
+.settings-dialog .field small {
+  color: var(--fg-faint);
+  font-size: 11px;
+}
+
+/* ------------------------------------------------- Settings window (`SettingsView`) */
+
+/* The original's window is 1200 × 800, min 860 × 640; as a modal this build sizes to
+   that minimum so the 220 px sidebar and 640 px content column both fit. */
+.settings-dialog {
+  position: relative; /* the Skills sheet + confirmations overlay inside the dialog */
+  width: min(880px, 94vw);
+  height: min(660px, 88vh);
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.settings-dialog .modal-header {
+  flex: none;
+}
+
+.settings-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* `AppTheme.Settings.sidebarWidth` = 220. */
+.settings-side {
+  flex: none;
+  width: 220px;
+  padding: 14px 12px;
+  border-right: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+
+.settings-tab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--fg);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-tab:hover {
+  background: var(--bg-2);
+}
+
+.settings-tab.sel {
+  background: var(--bg-3);
+}
+
+.settings-tab .ic {
+  width: 18px;
+  flex: none;
+  text-align: center;
+  font-size: 13px;
+  color: var(--fg-dim);
+}
+
+.settings-tab.sel .ic {
+  color: var(--accent);
+}
+
+.settings-detail {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 20px 24px 24px;
+}
+
+/* `AppTheme.Settings.contentMaxWidth` = 640. */
+.settings-pane {
+  max-width: 640px;
+}
+
+.settings-pane > h3 {
+  margin: 0 0 18px;
+  font-size: 20px;
+  font-weight: 400;
+  color: var(--fg);
+}
+
+/* `SettingsSection` — a titled surface card; `SettingsGroup` — titled content only. */
+.set-section,
+.set-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.set-stitle {
+  font-size: 12.5px;
+  color: var(--fg-dim);
+}
+
+.set-card {
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* `SettingsToggleRow` — text block, flexible gap, control pinned right. */
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 30px;
+}
+
+.set-row .set-lbl {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.set-row .set-lbl b {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--fg);
+}
+
+.set-row .set-lbl span {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--fg-faint);
+}
+
+.set-note {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--fg-faint);
+}
+
+.set-note code {
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--fg-dim);
+}
+
+.set-divider {
+  height: 1px;
+  background: var(--line-soft);
+}
+
+/* macOS `.toggleStyle(.switch)` stand-in. */
+.set-switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-3);
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.set-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--fg-dim);
+  transition: transform 0.12s, background 0.12s;
+}
+
+.set-switch.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.set-switch.on::after {
+  transform: translateX(14px);
+  background: #fff;
+}
+
+.set-switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Preview cards (`SettingsPreviewCard`): 1.5:1 frame, label + shortcut underneath. */
+.set-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.set-card-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 150px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.set-card-btn:disabled {
+  cursor: default;
+}
+
+.set-preview {
+  position: relative;
+  width: 150px;
+  height: 100px;
+  border: 1.5px solid var(--line-soft);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.set-card-btn:hover:not(:disabled) .set-preview {
+  border-color: var(--line);
+}
+
+.set-card-btn.sel .set-preview {
+  border-color: var(--accent);
+  border-width: 2px;
+}
+
+.set-card-lbl {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--fg-faint);
+}
+
+.set-card-btn.sel .set-card-lbl {
+  color: var(--fg);
+}
+
+.set-card-lbl .sc {
+  color: var(--fg-faint);
+  opacity: 0.75;
+}
+
+/* `WorkspaceLayoutPreview` — the three preset trees, miniature. */
+.lp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px;
+  background: var(--bg-2);
+}
+
+.lp-row {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+}
+
+.lp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.lp-panel {
+  position: relative;
+  border-radius: 4px;
+  background: var(--bg-3);
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lp-media {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 5px;
+}
+
+.lp-media i {
+  background: var(--fg-faint);
+  opacity: 0.55;
+  border-radius: 2px;
+  aspect-ratio: 1.25;
+}
+
+.lp-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+
+.lp-preview i {
+  width: 84%;
+  aspect-ratio: 16 / 9;
+  background: #0c0d11;
+  border-radius: 2px;
+}
+
+.lp-insp {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 6px;
+}
+
+.lp-insp i {
+  height: 2px;
+  width: 78%;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.lp-insp i:first-child {
+  width: 58%;
+  background: var(--fg-faint);
+}
+
+.lp-time {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 6px;
+  background: var(--bg-1);
+}
+
+.lp-time i {
+  height: 4px;
+  width: 100%;
+  border-radius: 2px;
+}
+
+.lp-time::after {
+  content: '';
+  position: absolute;
+  left: 52%;
+  top: 3px;
+  bottom: 3px;
+  width: 1px;
+  background: #ff4d61;
+}
+
+/* `AppearancePreviewScene` — the System/Light/Dark theme cards. */
+.ap-scene {
+  position: absolute;
+  inset: 0;
+}
+
+.ap-panel {
+  position: absolute;
+  left: 11%;
+  bottom: 0;
+  width: 78%;
+  height: 62%;
+  padding: 7% 8% 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-radius: 6px 6px 0 0;
+  box-sizing: border-box;
+}
+
+.ap-line {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ap-line i {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.ap-line i:first-child {
+  width: 46%;
+}
+
+.ap-line i:last-child {
+  width: 68%;
+}
+
+/* `TimelineColorsPane` — label, live hex, swatch. */
+.set-color-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  padding: 2px 0;
+}
+
+.set-color-row + .set-color-row {
+  border-top: 1px solid var(--line-soft);
+}
+
+.set-color-row .nm {
+  flex: 1;
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.set-color-row .hex {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--fg-faint);
+  text-transform: uppercase;
+}
+
+.set-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Honest empty states (Models / Skills / Storage ▸ Search / fixed-theme notes). */
+.set-honest {
+  background: var(--bg-2);
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--fg-dim);
+}
+
+.set-honest code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--fg);
+}
+
+/* `ModelsPane`'s search bar (disabled here — there is no catalog to filter). */
+.set-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+
+.set-search .mag {
+  color: var(--fg-faint);
+  font-size: 12px;
+}
+
+.set-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--fg);
+  font-size: 12.5px;
+}
+
+.set-search input:disabled {
+  color: var(--fg-faint);
+}
+
+/* `SkillsPane`'s collection switch + link. */
+.set-seg {
+  display: inline-flex;
+  gap: 2px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.set-seg button {
+  border: none;
+  background: none;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+
+.set-seg button.sel {
+  background: var(--bg-3);
+  color: var(--fg);
+}
+
+.set-seg button:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.set-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.set-link:hover {
+  text-decoration: underline;
+}
+
+/* ---------------------------------------------------- settings ▸ skills pane
+ * The port of `Settings/Skill/*` — collection segments reuse `.set-seg`; the
+ * rest is the pane's own row/empty/sheet chrome.
+ */
+
+.skill-intro {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.skill-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.skill-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 260px; /* `AppTheme.Settings.skillsSearchWidth` */
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  color: var(--fg-faint);
+}
+
+.skill-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--fg);
+  font-size: 12.5px;
+}
+
+.skill-search-clear {
+  border: none;
+  background: none;
+  color: var(--fg-faint);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 0 2px;
+}
+
+.skill-search-clear:hover {
+  color: var(--fg);
+}
+
+.skill-plus,
+.skill-dots {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+}
+
+.skill-menu-wrap {
+  position: relative;
+}
+
+/* Anchored under its button (the settings dialog has no scroller to fight). */
+.ctx-menu.skill-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: auto;
+  z-index: 90;
+  min-width: 210px;
+}
+
+.skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.skill-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.skill-row:hover {
+  background: var(--bg-2);
+}
+
+.skill-row-summary {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.skill-row-icon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--fg-dim);
+  background: var(--bg-2);
+}
+
+.skill-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.skill-row-text b {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skill-row-text span {
+  font-size: 12px;
+  color: var(--fg-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skill-row-status {
+  flex: none;
+  width: 120px; /* `AppTheme.Settings.skillStatusWidth` */
+  text-align: right;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skill-row-actions {
+  flex: none;
+  width: 130px; /* `AppTheme.Settings.skillActionWidth` */
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.skill-capsule {
+  border-radius: 999px;
+  font-size: 12px;
+  padding: 4px 12px;
+}
+
+.skill-trash {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.skill-trash:hover {
+  color: var(--danger);
+  background: var(--bg-3);
+}
+
+.skill-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 40px 20px;
+  text-align: center;
+}
+
+.skill-empty-icon {
+  color: var(--fg-faint);
+  margin-bottom: 4px;
+}
+
+.skill-empty-title {
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.skill-empty-msg {
+  font-size: 12px;
+  color: var(--fg-faint);
+  margin-bottom: 8px;
+}
+
+.skill-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px;
+  font-size: 12.5px;
+  color: var(--fg-dim);
+}
+
+.skill-spin {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: skill-spin 0.8s linear infinite;
+}
+
+@keyframes skill-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ------------------------------------------------- skills detail sheet (720) */
+
+.skill-sheet-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.skill-sheet {
+  position: relative;
+  width: 720px; /* `AppTheme.Settings.skillDetailWidth` */
+  max-width: 94%;
+  height: min(560px, 92%);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+}
+
+.skill-sheet-head {
+  flex: none;
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.skill-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.skill-title {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 16px;
+  color: var(--fg);
+  cursor: pointer;
+  max-width: 460px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skill-title-input {
+  font-size: 16px;
+  color: var(--fg);
+  background: var(--bg-2);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 3px 8px;
+  outline: none;
+  width: 320px;
+}
+
+.skill-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  min-height: 28px;
+}
+
+.skill-chip {
+  font-size: 11px;
+}
+
+.skill-caret {
+  margin-left: 6px;
+  font-size: 10px;
+  color: var(--fg-faint);
+}
+
+.skill-sheet-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px;
+}
+
+.skill-sheet-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--fg-faint);
+  font-size: 12.5px;
+}
+
+.skill-editor {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  color: var(--fg);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  outline: none;
+}
+
+.skill-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.skill-view-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.skill-view-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.skill-view-desc {
+  font-size: 12.5px;
+  color: var(--fg-dim);
+}
+
+.skill-view-sep {
+  height: 1px;
+  background: var(--line-soft);
+}
+
+.skill-view-body {
+  font-size: 12.5px;
+  color: var(--fg-dim);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* `Added to <agent>` banner (`SkillDetailSheet.copyToastBanner`). */
+.skill-copy-toast {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  max-width: 86%;
+}
+
+.skill-copy-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.skill-copy-text b {
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.skill-copy-text span {
+  font-size: 11px;
+  color: var(--fg-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skill-copy-open {
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* Delete confirmation + save alert (`SkillDeleteConfirmation` / the alert). */
+.modal-backdrop.skill-del-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.skill-del {
+  width: 400px;
+  max-width: 92%;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+}
+
+.skill-del-title {
+  font-size: 14px;
+  color: var(--fg);
+}
+
+.skill-del-msg {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--fg-faint);
+  word-break: break-word;
+}
+
+.skill-del-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* `ProjectSettingsMismatchView` — the 360 px sheet over the editor. It carries no
+   dismissal of its own: only the two buttons close it, each releasing the placement. */
+.modal-backdrop.mismatch-layer {
+  z-index: 120;
+}
+
+.mismatch-sheet {
+  width: 360px;
+  max-width: 92vw;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px 22px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+}
+
+.mismatch-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.mismatch-sub {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.mismatch-grid {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  column-gap: 20px;
+  row-gap: 6px;
+  align-items: baseline;
+}
+
+.mismatch-head {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-faint);
+}
+
+.mismatch-label {
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.mismatch-num {
+  font-size: 12px;
+  color: var(--fg);
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+/* The original paints the differing value `.orange`; this build's timecodeAmber carries it. */
+.mismatch-num.warn {
+  color: var(--tc);
+}
+
+.mismatch-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+/* `AgentPane`'s MCP status row. */
+.set-mcp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.set-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--fg-faint);
+}
+
+.set-dot.on {
+  background: var(--ok);
+}
+
+.set-mcp .addr {
+  font-size: 12px;
+  color: var(--fg);
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.set-mcp .stopped {
+  font-size: 12px;
+  color: var(--fg-faint);
+}
+
+/* `StoragePane` — path line (middle-truncated by the browser) + byte count. */
+.set-mono-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+}
+
+.set-mono-row .p {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--fg-faint);
+}
+
+.set-mono-row .n {
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--fg-dim);
+}
+
+.set-btn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+
+.field-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.field-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* --------------------------------------- custom aspect ratio (Inspector) */
+
+.aspect-sheet .settings-body {
+  gap: 12px;
+}
+
+.sheet-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.aspect-fields {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.aspect-fields .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.aspect-sheet .field span {
+  font-size: 11px;
+  color: var(--fg-faint);
+}
+
+.aspect-sheet .field input {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  outline: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.aspect-sheet .field input:focus {
+  border-color: var(--accent);
+}
+
+.aspect-colon {
+  padding-bottom: 7px;
+  color: var(--fg-dim);
+  font-weight: 600;
+}
+
+.sheet-res {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.sheet-res strong {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+
+/* ------------------------------------------------------ media panel tab bar */
+
+.mp-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--bg-2);
+}
+
+.mp-tab {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 2px 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--fg-faint);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.mp-tab:hover {
+  color: var(--fg-dim);
+}
+
+.mp-tab.on {
+  color: var(--fg);
+  border-bottom-color: var(--fg);
+}
+
+.mp-ico {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+/* ------------------------------------------------------------ index browser */
+
+.ib-root,
+.ib-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ib-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.ib-tabs {
+  display: flex;
+  gap: 10px;
+}
+
+.ib-tab {
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  padding: 2px 0;
+  color: var(--fg-faint);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ib-tab.on {
+  color: var(--fg);
+  font-weight: 600;
+  border-bottom-color: var(--fg);
+}
+
+.ib-search,
+.ib-source {
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+}
+
+.ib-search {
+  flex: 1;
+}
+
+.ib-source {
+  max-width: 116px;
+}
+
+.ib-search:focus,
+.ib-source:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.ib-filter-wrap {
+  position: relative;
+  flex: none;
+}
+
+.ib-filter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-faint);
+  cursor: pointer;
+}
+
+.ib-filter:hover {
+  background: var(--bg-3);
+  color: var(--fg);
+}
+
+.ib-filter.on {
+  color: var(--accent);
+}
+
+.ib-filter:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ib-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 70;
+  min-width: 150px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ib-check {
+  display: inline-block;
+  width: 12px;
+}
+
+.ib-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 8px;
+  /* column so a lone .ib-empty can stretch and centre itself */
+  display: flex;
+  flex-direction: column;
+}
+
+.ib-markers,
+.ib-rows {
+  flex: none;
+}
+
+.ib-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.ib-empty {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--fg-faint);
+}
+
+.ib-empty strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-dim);
+}
+
+.ib-empty span {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ib-empty-flag {
+  width: 10px;
+  height: 12px;
+  background: var(--fg-faint);
+  clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%);
+}
+
+.ib-none {
+  padding: 22px 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--fg-faint);
+}
+
+.ib-note {
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--fg-faint);
+  border-top: 1px solid var(--line-soft);
+}
+
+.ib-note-block {
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--fg-faint);
+}
+
+.ib-note-block code {
+  font-size: 10px;
+  color: var(--fg-dim);
+}
+
+/* ----------------------------------------------------------- marker browser */
+
+.ib-markers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ibm-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px;
+  border-bottom: 1px solid var(--line-soft);
+  cursor: pointer;
+}
+
+.ibm-row:hover {
+  background: var(--bg-2);
+}
+
+.ibm-row.is-active {
+  background: var(--bg-3);
+}
+
+.ibm-thumb {
+  flex: none;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--line);
+}
+
+.ibm-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ibm-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ibm-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ibm-flag-wrap,
+.ibm-status-wrap {
+  position: relative;
+  flex: none;
+}
+
+/* `TimelineMarkerShape` filled with the marker's colour. */
+.ibm-flag {
+  display: block;
+  width: 10px;
+  height: 12px;
+  padding: 0;
+  border: 1px solid #000;
+  border-radius: 1px;
+  cursor: pointer;
+}
+
+.ibm-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--fg-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The original keeps this cluster beside the name; the 264 px column can't hold it. */
+.ibm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.ibm-field {
+  padding: 3px 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--bg-3);
+  color: var(--fg);
+  font: inherit;
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.ibm-field:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* `markerIndexTimeFieldWidth` 64 / `markerIndexDurationFieldWidth` 32. */
+.ibm-time {
+  width: 64px;
+}
+
+.ibm-dur {
+  width: 32px;
+}
+
+.ibm-status {
+  border: 0;
+  background: transparent;
+  padding: 0 3px;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ibm-icon {
+  display: flex;
+  padding: 3px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fg-faint);
+  cursor: pointer;
+}
+
+.ibm-icon:hover {
+  background: var(--bg-3);
+  color: var(--danger);
+}
+
+/* `markerIndexCommentHeight` 36, two lines reserved. */
+.ibm-comment {
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  resize: none;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--bg-3);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.ibm-comment:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.ib-swatches {
+  display: grid;
+  grid-template-columns: repeat(7, 14px);
+  gap: 4px;
+  padding: 4px;
+}
+
+.ib-swatch {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.6);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.ib-swatch.on {
+  outline: 1px solid var(--fg);
+  outline-offset: 1px;
+}
+
+/* ---------------------------------------------------------- transcript rows */
+
+.ib-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ib-grouphead {
+  padding: 8px 10px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+}
+
+.ib-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.ib-row:hover {
+  background: var(--bg-2);
+}
+
+.ib-row.is-active {
+  background: var(--bg-3);
+}
+
+.ib-time {
+  flex: none;
+  width: 68px;
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-faint);
+}
+
+.ib-dur {
+  flex: none;
+  width: 34px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-faint);
+}
+
+.ib-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.ib-text.now {
+  color: var(--accent-2);
+}
+
+/* ------------------------------------------------------ captions + audio tab */
+
+.cap-footer {
+  flex: none;
+  display: flex;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.fld {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fld-label {
+  font-size: 11px;
+  color: var(--fg-dim);
+}
+
+.fld-num {
+  width: 96px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.fld-num:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.cap-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--fg-dim);
+}
+
+.cap-footer .btn {
+  align-self: flex-start;
+}
+
+/* Preview switch in the Settings header — `CaptionTab.captionPreviewToggle`
+   (`EditorPanelGroup.headerAccessory`), the original's mini Switch beside the label. */
+.cap-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--fg-dim);
+  cursor: pointer;
+  user-select: none;
+}
+
+.cap-preview input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+/* ------------------------------------------------- text style controls (shared)
+   `TextStyleControls` + its row widgets (`InspectorRow`, `ScrubbableNumberField`,
+   `FontPickerField`, `ColorField`, `TextStyleTraitButtons`, `EditorPanelGroup`) —
+   caption Style section today, the Inspector's text section next. Label column left,
+   control right, per-row reset at the edge. */
+.insp-headrow {
+  display: flex;
+  align-items: center;
+}
+
+.insp-headrow .insp-head {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+}
+
+.ts-aside {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 10px;
+}
+
+.ts-en {
+  accent-color: var(--accent);
+  width: 13px;
+  height: 13px;
+  margin: 0;
+}
+
+.ts-row {
+  display: grid;
+  grid-template-columns: 86px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+}
+
+.ts-lbl {
+  font-size: 11px;
+  color: var(--fg-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ts-trail {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.ts-reset {
+  border: 0;
+  background: transparent;
+  color: var(--fg-faint);
+  font-size: 11px;
+  line-height: 1;
+  padding: 2px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.ts-reset:hover {
+  color: var(--fg);
+  background: var(--bg-2);
+}
+
+/* The Denoise row's status line (`AudioTab.denoiseRow`'s spinner/failure text) —
+   full-width under the row, muted by default, danger-coloured on failure. */
+.dn-status {
+  margin-top: 2px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--fg-faint);
+}
+
+.dn-error {
+  color: var(--danger, #ff5f6d);
+}
+
+.ts-num {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ts-num .fld-num {
+  width: 76px;
+}
+
+.ts-pair {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.ts-pair .fld-num {
+  width: 58px;
+}
+
+.ts-axis {
+  margin-left: 3px;
+  font-size: 10px;
+  color: var(--fg-faint);
+}
+
+/* Suffix + stepper adornments on the numeric fields. The suffix is display-only and
+   never part of the editable value (typing into it used to compound "99%" into
+   "9%%99%"); the arrows step the value by the field's own increment. */
+.ts-sfx {
+  margin-left: -5px;
+  padding-right: 5px;
+  font-size: 10px;
+  color: var(--fg-faint);
+  user-select: none;
+  pointer-events: none;
+}
+
+.ts-steps {
+  display: inline-flex;
+  flex-direction: column;
+  margin-left: 3px;
+}
+
+.ts-step {
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--fg-faint);
+  font-size: 7px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.ts-step:first-child {
+  border-radius: 3px 3px 0 0;
+  border-bottom-width: 0;
+}
+
+.ts-step:last-child {
+  border-radius: 0 0 3px 3px;
+}
+
+.ts-step:hover {
+  color: var(--fg);
+  border-color: var(--accent);
+  background: var(--bg-3, var(--bg-2));
+}
+
+.ts-step:active {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ts-sel {
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+}
+
+.ts-traits {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.ts-trait {
+  width: 24px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-2);
+  color: var(--fg-dim);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.ts-trait:hover {
+  color: var(--fg);
+}
+
+.ts-trait.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.ts-seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.ts-seg-btn {
+  width: 26px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--fg-faint);
+  cursor: pointer;
+  padding: 0;
+}
+
+.ts-seg-btn:last-child {
+  border-right: 0;
+}
+
+.ts-seg-btn.on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.ts-color {
+  position: relative;
+  display: inline-flex;
+}
+
+.ts-swatch {
+  width: 32px;
+  height: 16px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.ts-color-pop {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-1);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.ts-color-pop input[type="color"] {
+  width: 100%;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: transparent;
+  cursor: pointer;
+}
+
+.ts-alpha {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--fg-dim);
+}
+
+.ts-alpha input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.ts-hex {
+  font-size: 10px;
+  color: var(--fg-faint);
+  font-family: Consolas, monospace;
+}
+
+.ts-font {
+  position: relative;
+  display: inline-flex;
+}
+
+.ts-font-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 170px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ts-font-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ts-chev {
+  font-size: 8px;
+  color: var(--fg-faint);
+}
+
+.ts-font-menu {
+  position: absolute;
+  z-index: 70;
+  top: calc(100% + 2px);
+  right: 0;
+  width: 210px;
+  max-height: 264px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-1);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.ts-font-head {
+  font-size: 10px;
+  color: var(--fg-faint);
+  padding: 3px 10px 5px;
+  border-bottom: 1px solid var(--line-soft);
+  margin-bottom: 2px;
+}
+
+.ts-font-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 4px 10px 4px 26px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ts-font-item:hover {
+  background: var(--bg-2);
+}
+
+.ts-check {
+  position: absolute;
+  left: 9px;
+  color: var(--accent);
+}
+
+/* Decoration-group content while its enable switch is off — `EditorPanelGroup`'s
+   `.disabled(enabled != true).opacity(0.35)`. */
+.ts-off {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------- caption preset gallery */
+.cap-preset-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cap-preset-head {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--fg-faint);
+}
+
+.cap-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 84px);
+  gap: 6px;
+}
+
+.cap-preset {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-2);
+  overflow: hidden;
+  color: var(--fg-dim);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cap-preset.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--fg);
+}
+
+.cap-preset-box {
+  display: block;
+  background: #000;
+}
+
+.cap-preset-box canvas {
+  display: block;
+}
+
+.cap-preset-lbl {
+  font-size: 10px;
+  text-align: center;
+  padding: 3px 2px;
+  border-top: 1px solid var(--line-soft);
+}
+/* ------------------------------------------------------ timeline tab strip */
+/* `TimelineTabBar` — `TimelinePaneView`'s strip above the toolbar: `Layout.panelHeaderHeight`
+   (30) tall on `Background.surface` with `Border.primary`'s hairline under it, `Spacing.md`
+   padded. Tab chrome is `DocumentTabChrome`: `IconSize.md` (22) tall, `Radius.xl` (20) pill,
+   12 px each side — 24 on the right while the hover ✕ has a seat — over `hoverHighlight`'s
+   0.08 hover / 0.10 active / 0.15 active+hover fills (white, dark mode). */
+
+.tl-tabbar {
+  display: flex;
+  align-items: center;
+  gap: 10px; /* AppTheme.Spacing.md */
+  height: 30px; /* Layout.panelHeaderHeight */
+  padding: 0 10px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+.tl-tabbar-more {
+  position: relative;
+  flex: none;
+}
+
+/* The overflow menu hangs off the bar (the per-tab menu is `.ctx-menu`, at the cursor). */
+.ctx-menu.tl-tabbar-more-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 150px;
+}
+
+.tl-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px; /* AppTheme.Spacing.xs */
+  height: 100%;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  padding-right: 6px; /* AppTheme.Spacing.sm — TabStrip's trailing pad */
+}
+
+.tl-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tl-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px; /* AppTheme.IconSize.mdLg */
+  height: 24px;
+  flex: none;
+  border: 0;
+  border-radius: 6px; /* AppTheme.Radius.sm */
+  background: transparent;
+  color: var(--fg-dim); /* AppTheme.Text.secondary */
+  font-size: 13px; /* AppTheme.FontSize.md */
+  cursor: pointer;
+}
+
+.tl-tab-icon:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.tl-tab-add {
+  width: 18px; /* AppTheme.IconSize.sm */
+  font-size: 11px; /* AppTheme.FontSize.sm */
+}
+
+.tl-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 22px; /* AppTheme.IconSize.md */
+  padding: 0 12px; /* AppTheme.Spacing.mdLg */
+  border-radius: 20px; /* AppTheme.Radius.xl */
+  color: var(--fg-dim);
+  font-size: 10px; /* AppTheme.FontSize.xs */
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  flex: 0 0 auto;
+  transition: background 0.12s ease-out;
+}
+
+.tl-tab:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.tl-tab.active {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.tl-tab.active:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.tl-tab.closeable {
+  padding-right: 24px; /* AppTheme.Spacing.xlXxl — room for the ✕ */
+}
+
+.tl-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* `TabCloseButton` — hover-only, and hidden from assistive tech like the original. */
+.tl-tab-close {
+  position: absolute;
+  right: 4px; /* AppTheme.Spacing.xs */
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px; /* AppTheme.IconSize.xs */
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px; /* AppTheme.Radius.xs */
+  color: var(--fg-faint); /* AppTheme.Text.tertiary */
+  font-size: 8px; /* AppTheme.FontSize.micro */
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tl-tab:hover .tl-tab-close {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tl-tab-close:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: var(--fg);
+}
+
+/* `InlineRenameField` at `ComponentSize.timelineTabRenameWidth`. */
+.tl-tab-rename {
+  width: 120px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--bg-1);
+  color: var(--fg);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  outline: none;
+}
+
+.ctx-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ctx-item:disabled:hover {
+  background: transparent;
+}
+
+/* `.ctx-menu` is fixed for menus anchored at the cursor (the per-tab menu); the ripple
+   chevron hangs off its button the same way — `top`/`left` come from the button's
+   viewport rect in `Toolbar.toggleRipple` (the tool row's scroller would clip an
+   absolutely anchored menu), so only the width is left here. */
+.ctx-menu.ripple-menu {
+  min-width: 176px;
+}
+
+/* --------------------------------------------------------------- export sheet */
+/* Port of `Export/ExportView.swift` + `AppTheme.Export`: 600 px settings pane,
+   420 px queue pane, 600 px tall (sheetWidth / logPaneWidth / sheetHeight). */
+
+.export-dialog {
+  width: 1021px;
+  max-width: 96vw;
+  height: 600px;
+  max-height: 92vh;
+  padding: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.ex-left {
+  width: 600px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ex-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px 12px;
+}
+
+.ex-title h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 400;
+}
+
+.ex-settings {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 24px 24px;
+  display: flex;
+  flex-direction: column;
+}
+
+.ex-dest-label {
+  font-size: 12px;
+  color: var(--fg-dim);
+  padding: 2px 0 6px;
+}
+
+.ex-dest {
+  display: flex;
+  gap: 18px;
+  padding-bottom: 8px;
+}
+
+.ex-dest-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: 0;
+  padding: 6px 4px;
+  cursor: pointer;
+  color: var(--fg-dim);
+  font-size: 13px;
+}
+
+.ex-dest-btn.on {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.ex-radio {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  border-radius: 50%;
+  border: 1px solid var(--fg-faint);
+  display: inline-block;
+}
+
+.ex-dest-btn.on .ex-radio,
+.ex-radio.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 3px var(--bg-1), inset 0 0 0 7px var(--accent);
+}
+
+.ex-format.on .ex-radio.on {
+  box-shadow: inset 0 0 0 3px var(--bg-3), inset 0 0 0 7px var(--accent);
+}
+
+.ex-sep {
+  height: 1px;
+  background: var(--line-soft);
+  margin: 3px 0;
+}
+
+.ex-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+}
+
+.ex-label {
+  font-size: 13px;
+  color: var(--fg-dim);
+}
+
+.ex-value {
+  font-size: 13px;
+  color: var(--fg-faint);
+}
+
+.ex-select {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--fg);
+  padding: 5px 8px;
+  min-width: 170px;
+  outline: none;
+}
+
+.ex-select:focus {
+  border-color: var(--accent);
+}
+
+.ex-select.sm {
+  min-width: 0;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+.ex-hint {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg-dim);
+  padding-top: 4px;
+}
+
+.ex-formats {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.ex-format {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  text-align: left;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  cursor: pointer;
+  outline: none;
+}
+
+.ex-format:hover {
+  border-color: #39404d;
+}
+
+.ex-format.on {
+  background: var(--bg-3);
+  border-color: var(--accent);
+}
+
+.ex-format .ex-radio {
+  margin-top: 2px;
+}
+
+.ex-format-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ex-format-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ex-format-head b {
+  font-size: 13px;
+}
+
+.ex-format-head em {
+  font-size: 11px;
+  font-style: normal;
+  color: var(--fg-faint);
+}
+
+.ex-format-summary {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--fg-faint);
+  margin-top: 6px;
+}
+
+.ex-format-compat {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fg-dim);
+  margin-top: 6px;
+}
+
+.ex-fcpxml {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--fg-faint);
+}
+
+.ex-fcpxml-version {
+  font-weight: 600;
+  color: var(--fg-dim);
+}
+
+.ex-note {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--fg-dim);
+  margin: 10px 0 0;
+}
+
+.ex-missing {
+  font-size: 11px;
+  color: var(--danger);
+  margin: 8px 0 0;
+}
+
+.ex-error {
+  font-size: 11px;
+  color: var(--danger);
+  padding-top: 12px;
+  white-space: pre-wrap;
+}
+
+/* Pre-flight warnings — the render's approximations, shown BEFORE the Export button
+   (dryRun), not buried in the finished job's list. */
+.ex-preflight {
+  margin-top: 12px;
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--warn);
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.ex-preflight b {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.ex-preflight ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.ex-preflight li {
+  margin: 2px 0;
+  color: var(--fg-dim);
+}
+
+.ex-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.ex-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--fg-faint);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ex-bar-actions {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.ex-log {
+  width: 420px;
+  flex: 0 0 420px;
+  border-left: 1px solid var(--line);
+  background: var(--bg-2);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ex-log-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.ex-log-head b {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ex-log-head em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-dim);
+}
+
+.ex-log-head .icon:disabled {
+  opacity: 0.35;
+}
+
+.ex-log-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ex-empty {
+  color: var(--fg-faint);
+  font-size: 12px;
+  text-align: center;
+  padding-top: 56px;
+}
+
+/* The divider now lives on the entry wrapper, so a row's warning strip sits above its
+   own bottom line instead of between two rows'. */
+.ex-log-entry {
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.ex-log-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+}
+
+/* Detail strip: a failed job's reason (always visible) and the expandable texts behind
+   a job's "N warnings" count. */
+.ex-err {
+  margin: 0 16px 8px;
+  font-size: 11px;
+  color: var(--danger);
+  word-break: break-word;
+}
+
+.ex-warn-toggle {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 6px 16px 8px;
+  padding: 3px 8px;
+  font-size: 11px;
+  color: var(--warn);
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  text-align: left;
+}
+
+.ex-warn-toggle:hover {
+  border-color: var(--warn);
+}
+
+.ex-warn-toggle.on {
+  background: rgba(245, 181, 68, 0.12);
+}
+
+.ex-warn-list {
+  margin: -2px 16px 10px;
+  padding: 8px 10px 8px 26px;
+  background: var(--bg-1);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  font-size: 11px;
+  color: var(--fg-dim);
+  word-break: break-word;
+}
+
+.ex-warn-list li {
+  list-style: square;
+  margin-bottom: 4px;
+}
+
+.ex-warn-list li:last-child {
+  margin-bottom: 0;
+}
+
+.ex-time {
+  width: 56px;
+  flex: 0 0 56px;
+  font-size: 10px;
+  color: var(--fg-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.ex-status {
+  width: 14px;
+  flex: 0 0 14px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--fg-dim);
+}
+
+.ex-status.completed { color: var(--ok); }
+.ex-status.failed { color: var(--danger); }
+.ex-status.canceled { color: var(--fg-faint); }
+.ex-status.preparing,
+.ex-status.exporting,
+.ex-status.canceling { color: var(--accent-2); }
+
+.ex-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ex-prog {
+  width: 96px;
+  flex: 0 0 96px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.ex-prog i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.ex-pct {
+  width: 32px;
+  flex: 0 0 32px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.ex-act {
+  width: 20px;
+  flex: 0 0 20px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ex-act .icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 3px;
+}
+/* ------------------------------------------------------------ help window */
+
+/* `HelpView` — a 220px sidebar beside the detail column, which sits on the base colour
+   at 35% (macOS draws it over a blur; Windows gets the flat equivalent). */
+.help {
+  display: flex;
+  height: 100%;
+}
+
+.help-sidebar {
+  width: 220px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px;
+}
+
+.help-spacer {
+  flex: 1;
+}
+
+.help-tab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--fg-dim);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.help-tab:hover {
+  background: var(--bg-2);
+  color: var(--fg);
+}
+
+.help-tab.active {
+  background: var(--bg-3);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.help-tab:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.help-tab-icon {
+  flex: none;
+}
+
+.help-detail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.help-detail-inner {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+/* `HelpView.detail` — title2 light, tracking tight, 28/16/24 padding. */
+.help-head {
+  padding: 28px 24px 16px;
+}
+
+.help-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 300;
+  letter-spacing: -0.5px;
+  color: var(--fg);
+}
+
+.help-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 24px 28px;
+}
+
+.help-body {
+  max-width: 640px;
+}
+
+/* --------------------------------------------------------- shortcuts pane */
+
+.help-legend {
+  margin: 0 0 16px;
+  font-size: 11px;
+  color: var(--fg-faint);
+}
+
+.help-cols {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.help-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.help-sgroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.help-shortcut-title {
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.help-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* `ShortcutsPane`'s Grid: monospaced key column sized by its widest entry, 11px label. */
+.help-row {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.help-key {
+  font-family: Consolas, ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.help-label {
+  font-size: 11px;
+  color: var(--fg-dim);
+}
+
+.help-row.off .help-key,
+.help-row.off .help-label {
+  color: var(--fg-faint);
+  opacity: 0.8;
+}
+
+.help-footnote {
+  margin: 22px 0 0;
+  max-width: 640px;
+}
+
+/* -------------------------------------------------------------- MCP pane */
+
+.help-intro {
+  margin: 0 0 24px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-dim);
+}
+
+.help-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.help-group + .help-group {
+  margin-top: 24px;
+}
+
+.help-group-title {
+  font-size: 12px;
+  color: var(--fg);
+}
+
+/* `CodeBlockView` — raised surface, monospaced, copy button pinned right. */
+.help-code {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: var(--bg-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+}
+
+.help-code pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: Consolas, ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  line-height: 1.55;
+  color: var(--fg-dim);
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+
+.help-code.big {
+  padding: 6px 12px;
+}
+
+.help-code.big pre {
+  font-size: 11px;
+  color: var(--fg);
+}
+
+.help-copy {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-dim);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.help-copy:hover {
+  background: var(--bg-3);
+  color: var(--fg);
+}
+
+/* `agentSection` — identity left, link action right, dividers between, 12px rows. */
+.help-agent {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 0;
+}
+
+.help-sep {
+  height: 1px;
+  background: var(--line-soft);
+}
+
+.help-agent-id {
+  display: flex;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+/* `ExternalAgentLogo` has no PNGs to ship here, so the generic app tile stands in. */
+.help-agent-logo {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  color: var(--fg-faint);
+  display: grid;
+  place-items: center;
+}
+
+.help-agent-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.help-agent-name {
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.help-agent-desc {
+  font-size: 11px;
+  color: var(--fg-faint);
+}
+
+.help-note {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--fg-faint);
+}
+
+.help-note.err {
+  color: var(--warn);
+}
+
+/* `externalAction` — link-coloured label with the `arrow.up.right` glyph. */
+.help-link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--accent-2);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.help-link:hover:not(:disabled) {
+  background: var(--bg-3);
+}
+
+.help-link:disabled {
+  color: var(--fg-faint);
+  cursor: not-allowed;
+}
+
+.help-link-arrow {
+  font-size: 10px;
+}
+
+/* `ManualFallback` — chevron disclosure over the config it reveals. */
+.help-manual-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: flex-start;
+}
+
+.help-disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.help-disclosure:hover {
+  color: var(--fg);
+}
+
+.help-chev {
+  display: inline-block;
+  font-size: 9px;
+  transition: transform 0.12s ease;
+}
+
+.help-disclosure.open .help-chev {
+  transform: rotate(90deg);
+}
+
+.help-manual {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.help-manual-intro {
+  margin: 0;
+  font-size: 11px;
+  color: var(--fg-faint);
+}
+
+/* -------------------------------------------------------------- home window */
+/* Port of `Home/HomeView.swift` + `MyProjectsSection.swift` + `ProjectCard.swift`:
+   a 220 px sidebar (`AppTheme.Settings.sidebarWidth`) beside the content column, whose
+   header is title2-light over `My Projects` and whose grid is fixed 150 px cards
+   (`ComponentSize.projectCardWidth`, 5:4 → 120 px tall) at a 24 px gutter (`Spacing.xlXxl`),
+   with a 260 px capsule search (`ComponentSize.projectSearchWidth`). The window itself is
+   main's `ensureHomeWindow`: 1200×800 over a 760×480 floor. */
+
+.home {
+  display: flex;
+  height: 100%;
+  background: var(--bg);
+}
+
+.home-sidebar {
+  width: 220px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 12px;
+}
+
+.home-side-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 12px;
+}
+
+.home-spacer {
+  flex: 1;
+}
+
+.home-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--fg-dim);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-row:hover {
+  background: var(--bg-2);
+  color: var(--fg);
+}
+
+.home-row:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* The rows whose backends this build cannot reach. They stay visible (the original has
+   them) and say what is missing when clicked — the Help window's greyed-keys rule. */
+.home-row[aria-disabled='true'],
+.home-update[aria-disabled='true'] {
+  color: var(--fg-faint);
+}
+
+.home-row[aria-disabled='true']:hover {
+  background: none;
+  color: var(--fg-faint);
+}
+
+.home-update {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  text-align: left;
+  margin: 0 12px 8px;
+  padding: 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--bg-1);
+  cursor: pointer;
+}
+
+.home-update:hover {
+  border-color: var(--line);
+}
+
+.home-update:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.home-update-title {
+  font-size: 12px;
+}
+
+.home-update-sub {
+  font-size: 11px;
+  color: var(--fg-faint);
+}
+
+.home-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* `HomeView.header` — title2 light with tight tracking, lg above / xxl below. */
+.home-header {
+  padding: 28px 24px 24px;
+}
+
+.home-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+}
+
+.home-projects {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 24px 8px;
+}
+
+.home-section-title {
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.home-toolbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-search-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+
+.home-search-btn:hover {
+  background: var(--bg-2);
+  color: var(--fg);
+}
+
+.home-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 260px;
+  height: 28px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--fg-faint);
+}
+
+.home-search:focus-within {
+  border-color: var(--accent);
+}
+
+.home-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.home-search-input::placeholder {
+  color: var(--fg-faint);
+}
+
+.home-search-clear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--fg-faint);
+  cursor: pointer;
+}
+
+.home-search-clear:hover {
+  color: var(--fg);
+}
+
+/* `MyProjectsSection`'s capsule buttons (`buttonStyle(.capsule)`). */
+.home-capsule {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--fg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.home-capsule:hover {
+  background: var(--bg-3);
+}
+
+.home-capsule:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.home-capsule:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.home-capsule-danger {
+  border-color: transparent;
+  background: var(--danger);
+  color: #1b0d10;
+  font-weight: 600;
+}
+
+.home-capsule-danger:hover {
+  background: #ff7481;
+}
+
+/* `MyProjectsSection`'s `LazyVGrid(columns: .adaptive(minimum: projectCardWidth))` — the
+   columns fill the width in fixed 150 px steps (`ComponentSize.projectCardWidth`), which is
+   also the card's own width.
+   The row height has to be *stated*. Chromium sizes an `auto` grid track from the card's
+   content box, and a `ProjectCard` has no content in flow at all — the thumbnail, gradient
+   and label are laid over it — so `auto` tracks came out at 44 px and every 120 px card
+   overlapped the next one down the column. `120px` is the 5:4 card's height (150 × 4/5),
+   which is what `aspect-ratio` gives the card anyway. */
+.home-grid {
+  --home-card-w: 150px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--home-card-w));
+  grid-auto-rows: 120px;
+  justify-content: start;
+  align-content: start;
+  gap: 16px;
+  padding: 0 24px 24px;
+}
+
+/* `ProjectCard` — a 5:4 thumbnail the label and gradient are laid over (the ZStack),
+   hairline border that thickens to the accent when selected, spring to 1.03 on hover. */
+.home-card {
+  position: relative;
+  display: block;
+  width: var(--home-card-w, 150px);
+  aspect-ratio: 5 / 4;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--bg-2);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.15s ease;
+}
+
+.home-card:hover {
+  transform: scale(1.03);
+  border-color: var(--line);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  z-index: 1;
+}
+
+.home-card:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.home-card.selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.home-card.missing {
+  opacity: 0.6;
+}
+
+.home-card.missing .home-card-name {
+  color: var(--fg-dim);
+}
+
+.home-thumb {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-1);
+  color: var(--fg-faint);
+}
+
+.home-thumb svg {
+  width: 30px;
+  height: 30px;
+}
+
+/* `ProjectCard.thumbnail` — the package image, cover-filled behind the card's gradient
+   (`ImageEncoder.thumbnail` at 640px; the film icon stays the placeholder beneath). */
+.home-thumb-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* `ProjectCard`'s `!entry.isAccessible` overlay — questionmark.folder over 60% scrim. */
+.home-missing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: rgba(13, 14, 17, 0.6);
+  color: var(--fg-faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.home-missing svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* `LinearGradient(clear → overlay, height: 60)` under the label. */
+.home-card-grad {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 60px;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.75));
+  pointer-events: none;
+}
+
+.home-card-meta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 12px 10px;
+  pointer-events: none;
+}
+
+.home-card-name {
+  font-size: 13px;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-card-date {
+  font-size: 11px;
+  color: rgba(231, 233, 238, 0.55);
+}
+
+/* Top-trailing: the selection check circle, otherwise the hover-only trash button. */
+.home-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid rgba(231, 233, 238, 0.35);
+  border-radius: 50%;
+  color: var(--fg);
+  pointer-events: none;
+}
+
+.home-check.on {
+  border-color: var(--fg);
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.home-card-trash {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--danger);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.home-card:hover .home-card-trash,
+.home-card-trash:focus-visible {
+  opacity: 1;
+}
+
+.home-card-trash svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* `NewProjectCard` — the grid's only tile while the registry is empty. */
+.home-newcard .home-thumb svg {
+  width: 40px;
+  height: 40px;
+}
+
+.home-empty {
+  grid-column: 1 / -1;
+  padding: 24px 0;
+  font-size: 12px;
+  color: var(--fg-faint);
+}
+
+/* `MyProjectsSection`'s two alerts (delete confirmation, and the failures after it). */
+.home-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.home-modal {
+  width: 360px;
+  max-width: 90vw;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+}
+
+.home-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-modal-icon {
+  display: flex;
+  color: var(--warn);
+}
+
+.home-modal-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.home-modal-msg {
+  margin: 10px 0 16px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--fg-dim);
+  user-select: text;
+}
+
+.home-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ------------------------------------------------- Adjust editors (Inspector) */
+
+/* Channel pickers — the Adjust tab's curve editors' segmented `Picker`. */
+.adj-seg {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.adj-seg button {
+  flex: 1;
+  padding: 4px 0;
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.adj-seg button:hover {
+  color: var(--fg);
+}
+.adj-seg button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* `CurveEditorView` — grid, dashed reference, curve and draggable points. */
+.curve-wrap {
+  position: relative;
+  height: 180px; /* `AppTheme.Curve.editorHeight` */
+  border: 1px solid var(--line-soft);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.curve-wrap.spectrum {
+  border-radius: var(--radius);
+  /* `HueCurveEditorView`'s backdrop — its seven-stop spectrum at medium opacity. */
+  background:
+    linear-gradient(
+      90deg,
+      rgba(255, 59, 48, 0.35) 0%,
+      rgba(242, 217, 51, 0.35) 20%,
+      rgba(76, 217, 89, 0.35) 40%,
+      rgba(51, 204, 218, 0.35) 60%,
+      rgba(64, 128, 242, 0.35) 80%,
+      rgba(204, 89, 230, 0.35) 93%,
+      rgba(255, 59, 48, 0.35) 100%
+    ),
+    var(--bg-2);
+}
+.curve-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+.adj-hint {
+  margin-top: 5px;
+  font-size: 10px;
+  color: var(--fg-faint);
+}
+
+/* `ColorWheelControl` — three pads side by side, master slider under each. */
+.wheels-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.wheel-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.wheel-title {
+  font-size: 11px;
+  color: var(--fg-dim);
+}
+.wheel-pad {
+  position: relative;
+  width: min(96px, 100%); /* `AppTheme.Wheels.padSize` */
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  cursor: crosshair;
+  touch-action: none;
+  /* Hue at every angle (hue 0° east, increasing counter-clockwise to match the
+     atan2(y, x) convention the preview math and the puck share) under a neutral gray
+     core that fades out toward the rim, `ColorWheelPad`'s hue disc. The quadrant stops
+     must be spelled out — hsl(360) and hsl(0) are both RGB red, so a bare two-stop
+     loop interpolates one flat red. */
+  background:
+    radial-gradient(circle at 50% 50%, rgba(140, 140, 145, 1) 0%, rgba(140, 140, 145, 0) 68%),
+    conic-gradient(
+      from 90deg,
+      hsl(0 100% 50%) 0deg,
+      hsl(270 100% 50%) 90deg,
+      hsl(180 100% 50%) 180deg,
+      hsl(90 100% 50%) 270deg,
+      hsl(0 100% 50%) 360deg
+    );
+}
+.wheel-pad::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    linear-gradient(
+        to right,
+        transparent calc(50% - 0.5px),
+        rgba(255, 255, 255, 0.1) calc(50% - 0.5px),
+        rgba(255, 255, 255, 0.1) calc(50% + 0.5px),
+        transparent calc(50% + 0.5px)
+      ),
+    linear-gradient(
+        to bottom,
+        transparent calc(50% - 0.5px),
+        rgba(255, 255, 255, 0.1) calc(50% - 0.5px),
+        rgba(255, 255, 255, 0.1) calc(50% + 0.5px),
+        transparent calc(50% + 0.5px)
+      );
+  pointer-events: none;
+}
+.wheel-puck {
+  position: absolute;
+  width: 10px; /* `AppTheme.Wheels.puckSize` */
+  height: 10px;
+  border-radius: 50%;
+  background: #e7e9ee;
+  border: 1px solid var(--bg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.wheel-col .field {
+  width: min(96px, 100%);
+}
+.wheel-col .field > label {
+  justify-content: flex-end;
+  min-height: 18px;
+}
+
+/* `lutContent` — File row + Intensity. */
+.lut-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lut-label {
+  width: 34px;
+  flex: none;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+.lut-file {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+/* `UserAvatarButton` + `AccountPopoverCard` (IdentityViews.swift · AccountPopoverCard.swift)
+   — the 26px hover-highlight box around the signed-out avatar, and the 280px card under it.
+   `position: fixed`, top/right from the button's viewport rect (see AccountChrome.tsx): the
+   tool row's horizontal scroller would clip an absolutely positioned card away. */
+.acct-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.acct-btn {
+  width: 26px; /* `IconSize.lg` */
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px; /* `Radius.sm` */
+  background: transparent;
+  color: var(--fg-dim); /* `Text.secondary` */
+  cursor: pointer;
+}
+.acct-btn:hover {
+  background: rgba(255, 255, 255, 0.08); /* `Opacity.faint` */
+}
+.acct-btn[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.1); /* `Opacity.soft` while presented */
+}
+.acct-pop {
+  position: fixed;
+  z-index: 90;
+  width: 280px; /* `cardWidth` */
+  padding: 10px; /* `Spacing.md` */
+  display: flex;
+  flex-direction: column;
+  gap: 6px; /* `Spacing.sm` */
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+}
+.acct-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px; /* `Spacing.md` */
+}
+.acct-avatar {
+  width: 30px; /* `IconSize.xl` */
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.1); /* `Interaction.fill(.soft)` */
+  color: rgba(255, 255, 255, 0.68); /* `Text.tertiary` */
+}
+.acct-primary {
+  min-width: 0;
+  font-size: 13px; /* `FontSize.md` */
+  font-weight: 500; /* `.medium` */
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acct-div {
+  height: 1px;
+  background: var(--line-soft); /* `Divider().overlay(Border.subtle)` */
+}
+.acct-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px; /* `Spacing.xxs` */
+}
+.acct-row {
+  display: flex;
+  align-items: center;
+  gap: 4px; /* `Spacing.xs` */
+  width: 100%;
+  padding: 4px 6px; /* v `Spacing.xs`, h `Spacing.sm` */
+  border: 0;
+  border-radius: 6px; /* `hoverHighlight(cornerRadius: Radius.sm)` */
+  background: transparent;
+  color: var(--fg-dim); /* `Text.secondary` */
+  font: inherit;
+  font-size: 11px; /* `FontSize.sm` */
+  text-align: left;
+  cursor: pointer;
+}
+.acct-row:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+.acct-row:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.acct-row > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acct-row svg {
+  flex: none;
+}
+.acct-error {
+  font-size: 10px; /* `FontSize.xs` */
+  line-height: 1.45;
+  color: var(--danger); /* `Status.error` */
+}
+

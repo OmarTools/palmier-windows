@@ -1,0 +1,239 @@
+            // Wave 3, staged last (every other probe has finished, so its menus can't
+            // collide): the media tile grid end to end — geometry and artwork, the four
+            // selection modes (plain / ctrl / shift / marquee over empty space), the tile
+            // menu for one selected asset vs. several, the empty-space menu, the ⋯ menu
+            // with a real Create Matte round trip, and the thumbnail-size presets. The
+            // panel opens with a single asset, so the probe borrows two of this machine's
+            // extracted-audio files first — that is what makes ctrl/shift selection and
+            // the multi-target menu real — then puts the library back exactly as found.
+            setTimeout(() => {
+              const w6 = win
+              if (!w6 || w6.isDestroyed()) return
+              const gridProbe = `(() => {
+                const labelOf = function (c) {
+                  var out = ''
+                  for (var i = 0; i < c.childNodes.length; i++) {
+                    var n = c.childNodes[i]
+                    if (n.nodeType === 3) out += n.nodeValue
+                  }
+                  return out.trim()
+                }
+                const menuItems = function (id) {
+                  var m = document.getElementById(id)
+                  if (!m) return null
+                  return Array.from(m.children).map(function (c) {
+                    return labelOf(c) + (c.disabled || c.classList.contains('disabled')
+                      ? ' [disabled]' : '')
+                  })
+                }
+                const qa = function (sel, root) {
+                  return Array.from((root || document).querySelectorAll(sel))
+                }
+                const sleep = function (ms) {
+                  return new Promise(function (r) { setTimeout(r, ms) })
+                }
+                const fire = function (el, type, o) {
+                  if (!el) return false
+                  return el.dispatchEvent(new MouseEvent(type, Object.assign(
+                    { bubbles: true, cancelable: true, button: 0 }, o)))
+                }
+                const closePopups = function () {
+                  document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+                }
+                const grid = document.querySelector('.media-grid')
+                if (!grid) return Promise.resolve('no grid')
+                const store = function () { return window.__palmierStore.getState() }
+                const names = function () {
+                  return qa('.mi-name', grid).map(function (n) {
+                    return n.getAttribute('title')
+                  })
+                }
+                return (async function () {
+                  const out = {}
+                  const base = names()
+                  out.base = base
+                  // Two extra assets, so the selection modes have something to select.
+                  try {
+                    const p = await window.palmier.appPaths()
+                    const cands = [
+                      p.storageDir + '/extracted/smoke (audio).m4a',
+                      p.storageDir + '/extracted/smoke (audio) 2.m4a',
+                      p.storageDir + '/extracted/smoke (audio) 3.m4a'
+                    ]
+                    const added = []
+                    for (let i = 0; i < cands.length && added.length < 2; i++) {
+                      if (base.length + added.length >= 3) break
+                      if (!(await window.palmier.exists(cands[i]))) continue
+                      const r = await store().run('import_media', {
+                        source: { path: cands[i] },
+                        name: 'Grid probe ' + (added.length + 1)
+                      })
+                      if (r) added.push(cands[i])
+                      await sleep(200)
+                    }
+                    out.imported = added.length
+                  } catch (e) { out.importErr = String((e && e.message) || e) }
+                  closePopups()
+                  await sleep(150)
+
+                  const tiles = qa('.media-item', grid)
+                  const at = function (i) {
+                    return tiles[Math.min(Math.max(i, 0), tiles.length - 1)]
+                  }
+                  const selCount = function () {
+                    return qa('[data-selected]', grid).length
+                  }
+                  out.tiles = tiles.length
+                  if (!tiles.length) return JSON.stringify(out)
+
+                  try {
+                    const t0 = tiles[0]
+                    const tr = t0.getBoundingClientRect()
+                    const th = t0.querySelector('.mi-thumb').getBoundingClientRect()
+                    const nameEl = t0.querySelector('.mi-name')
+                    out.grid = {
+                      gridW: grid.clientWidth,
+                      tileW: Math.round(tr.width),
+                      thumbH: Math.round(th.height),
+                      ratio: Math.round((th.height / th.width) * 1000) / 1000,
+                      art: qa('.mi-video, .mi-img', grid).length,
+                      artSrc: qa('.mi-video[src], .mi-img[src]', grid).length,
+                      dur: qa('.mi-dur', grid).length,
+                      capsule: qa('.mi-tl', grid).length,
+                      ai: qa('.mi-ai', grid).length,
+                      icons: qa('.mi-icon', grid).length,
+                      name: nameEl ? {
+                        title: nameEl.getAttribute('title'),
+                        shown: nameEl.textContent
+                      } : null
+                    }
+                    // replacing, toggling, range …
+                    fire(at(0), 'click')
+                    await sleep(100)
+                    out.selPlain = selCount()
+                    fire(at(1), 'click', { ctrlKey: true })
+                    await sleep(100)
+                    out.selCtrl = selCount()
+                    fire(at(2), 'click', { shiftKey: true })
+                    await sleep(100)
+                    out.selShift = selCount()
+                    // … and the marquee, started in the grid's left padding.
+                    const gr = grid.getBoundingClientRect()
+                    const r0 = tiles[0].getBoundingClientRect()
+                    const mx = r0.left + r0.width * 0.9
+                    const my = r0.top + r0.height * 0.5
+                    fire(grid, 'mousedown', { clientX: gr.left + 3, clientY: r0.top + 6 })
+                    window.dispatchEvent(new MouseEvent('mousemove', {
+                      bubbles: true, clientX: mx, clientY: my
+                    }))
+                    await sleep(100)
+                    window.dispatchEvent(new MouseEvent('mouseup', {
+                      bubbles: true, clientX: mx, clientY: my
+                    }))
+                    await sleep(100)
+                    out.selMarquee = selCount()
+                  } catch (e) { out.selErr = String((e && e.message) || e) }
+
+                  try {
+                    // The tile menu for one selected asset …
+                    fire(at(0), 'click')
+                    await sleep(100)
+                    const r0 = at(0).getBoundingClientRect()
+                    fire(at(0), 'contextmenu', { clientX: r0.left + 20, clientY: r0.top + 10 })
+                    await sleep(160)
+                    out.ctxSingle = menuItems('media-ctx-menu')
+                    closePopups()
+                    await sleep(100)
+                    // … and for several (Rename / AI Edit are single-tile only).
+                    fire(at(1), 'click', { ctrlKey: true })
+                    await sleep(100)
+                    out.selMulti = selCount()
+                    fire(at(0), 'contextmenu', { clientX: r0.left + 20, clientY: r0.top + 10 })
+                    await sleep(160)
+                    out.ctxMulti = menuItems('media-ctx-menu')
+                    closePopups()
+                    await sleep(100)
+                    // Empty space: New Folder + Import Media…
+                    const gr = grid.getBoundingClientRect()
+                    const rr = at(0).getBoundingClientRect()
+                    fire(grid, 'contextmenu', { clientX: gr.left + 4, clientY: rr.top + 6 })
+                    await sleep(160)
+                    out.bgMenu = menuItems('media-bg-menu')
+                    closePopups()
+                    await sleep(100)
+                  } catch (e) { out.menuErr = String((e && e.message) || e) }
+
+                  try {
+                    // The ⋯ menu …
+                    const moreBtn = document.querySelector('[aria-label="More media actions"]')
+                    if (moreBtn) moreBtn.click()
+                    await sleep(160)
+                    out.more = menuItems('media-more-menu')
+                    // … and Create Matte: read the sheet, then really run it — the PNG is
+                    // written, import_media files it, one undo puts the library back.
+                    const matteBtn = qa('#media-more-menu .ctx-item')
+                      .find(function (b) { return b.textContent === 'Create Matte' })
+                    if (matteBtn) matteBtn.click()
+                    await sleep(240)
+                    const sheet = document.querySelector('.matte-sheet')
+                    out.matte = sheet ? {
+                      rows: qa('.matte-row', sheet).map(function (r) { return r.textContent }),
+                      create: qa('.matte-create', sheet).map(function (b) { return b.textContent })
+                    } : null
+                    const before = names()
+                    const create = sheet ? sheet.querySelector('.matte-create') : null
+                    if (create) create.click()
+                    await sleep(1500)
+                    const after = names()
+                    out.matteMade = {
+                      added: after.filter(function (n) { return before.indexOf(n) < 0 }),
+                      sheetGone: !document.querySelector('.matte-sheet')
+                    }
+                    out.matteUndo = await window.palmier.undo()
+                    await sleep(700)
+                    out.matteRestored = names().length === before.length
+                  } catch (e) { out.matteErr = String((e && e.message) || e) }
+
+                  try {
+                    // Thumbnail size: Large, then back to Small.
+                    const zoomBtn = document.querySelector('[aria-label="Thumbnail size"]')
+                    const preset = async function (label) {
+                      if (zoomBtn) zoomBtn.click()
+                      await sleep(160)
+                      const item = qa('#media-zoom-menu .ctx-item')
+                        .find(function (b) { return b.textContent.indexOf(label) >= 0 })
+                      if (item) item.click()
+                      await sleep(240)
+                      return Math.round(at(0).getBoundingClientRect().width)
+                    }
+                    out.tileWLarge = await preset('Large')
+                    out.tileWSmall = await preset('Small')
+                  } catch (e) { out.zoomErr = String((e && e.message) || e) }
+
+                  // Put the library back exactly as it was found.
+                  try {
+                    closePopups()
+                    fire(at(0), 'click')
+                    await sleep(120)
+                    out.selFinal = selCount()
+                    let undone = 0
+                    for (let i = 0; i < 6 && names().length > base.length; i++) {
+                      await window.palmier.undo()
+                      undone++
+                      await sleep(500)
+                    }
+                    out.undone = undone
+                    out.restored = names().length === base.length
+                    out.finalNames = names()
+                  } catch (e) { out.restoreErr = String((e && e.message) || e) }
+
+                  return JSON.stringify(out)
+                })()
+              })()`
+              void w6.webContents
+                .executeJavaScript(gridProbe)
+                .then((r) => {
+                  if (typeof r === 'string') console.log(`[shot] grid ${r}`)
+                })
+                .catch((e) => console.warn(`[shot] grid failed: ${(e as Error)?.message}`))
+            }, 90000)

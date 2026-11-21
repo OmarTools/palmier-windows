@@ -1,0 +1,54 @@
+{
+  "outgoing": "ctyfrcb89",
+  "incoming": "cwte4cqtb",
+  "runs": [
+    {
+      "type": "crossDissolve",
+      "captures": {
+        "40": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-03f43e06.png",
+        "46": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-9d82f484.png",
+        "52": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-290109e0.png",
+        "58": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-5ad0e2f4.png",
+        "64": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-4e43e6d4.png"
+      },
+      "export": "C:\\Users\\aottw\\Downloads\\Xfade 1791199052359.mp4",
+      "warnings": []
+    },
+    {
+      "type": "wipeLeft",
+      "captures": {
+        "40": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-f2103940.png",
+        "46": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-80f8797b.png",
+        "52": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-a151d62b.png",
+        "58": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-5f964eb7.png",
+        "64": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-ceaa098c.png"
+      },
+      "export": "C:\\Users\\aottw\\Downloads\\Xfade 1791199052359 2.mp4",
+      "warnings": []
+    },
+    {
+      "type": "wipeRight",
+      "captures": {
+        "40": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-d13598bf.png",
+        "46": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-55095603.png",
+        "52": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-e3d32eeb.png",
+        "58": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-b762251b.png",
+        "64": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-9ef0da70.png"
+      },
+      "export": "C:\\Users\\aottw\\Downloads\\Xfade 1791199052359 3.mp4",
+      "warnings": []
+    },
+    {
+      "type": "dipToColor",
+      "captures": {
+        "40": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-2113b6a4.png",
+        "46": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-79fa6bc2.png",
+        "52": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-1e95b991.png",
+        "58": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-cd11e73f.png",
+        "64": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Xfade 1791199052359.palmier\\media\\frame-c4d13c10.png"
+      },
+      "export": "C:\\Users\\aottw\\Downloads\\Xfade 1791199052359 4.mp4",
+      "warnings": []
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "palmier": {
+      "command": "node",
+      "args": ["C:\\Users\\aottw\\Documents\\Default Project\\palmier-windows\\scripts\\mcp-stdio.mjs"]
+    }
+  }
+}

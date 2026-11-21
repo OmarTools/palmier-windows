@@ -1,0 +1,11 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "palmier": {
+        "type": "remote",
+        "url": "http://127.0.0.1:19789/mcp"
+      }
+    }
+  }
+}

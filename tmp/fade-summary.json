@@ -1,0 +1,38 @@
+{
+  "clip1": "cemr66g7a",
+  "clip2": "c2wbl0acc",
+  "text": "cxl7f6yno",
+  "phaseA": {
+    "captures": {
+      "0": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-bc357cff.png",
+      "8": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-1e03c749.png",
+      "15": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-b9eba5c7.png",
+      "25": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-e54798f1.png",
+      "52": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-b9fb68f8.png",
+      "58": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-7a788c5a.png",
+      "60": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-83a5499b.png",
+      "68": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-01f164d4.png",
+      "75": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-a384f31e.png",
+      "90": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-2caee578.png",
+      "112": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-e7fc1729.png",
+      "118": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-2890dd51.png"
+    },
+    "export": "C:\\Users\\aottw\\Downloads\\Fade 1791199089040.mp4",
+    "warnings": []
+  },
+  "phaseB": {
+    "captures": {
+      "45": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-d06043aa.png",
+      "50": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-2b089f10.png",
+      "55": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-bcfed5a4.png",
+      "59": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-98fa6459.png",
+      "64": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-b5d0a2ac.png",
+      "80": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-779762a3.png",
+      "85": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-20191448.png",
+      "100": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-77fecd78.png",
+      "115": "C:\\Users\\aottw\\Documents\\Palmier Pro\\Fade 1791199089040.palmier\\media\\frame-968e3435.png"
+    },
+    "export": "C:\\Users\\aottw\\Downloads\\Fade 1791199089040 2.mp4",
+    "warnings": []
+  }
+}
