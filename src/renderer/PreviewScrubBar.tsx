@@ -17,13 +17,25 @@ import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useStore } from './store'
 import { t } from './i18n'
 
-export function PreviewScrubBar(props: { totalFrames: number }): JSX.Element {
-  const { totalFrames } = props
-  const playhead = useStore((s) => s.playhead)
+export function PreviewScrubBar(props: {
+  totalFrames: number
+  /** Controlled frame for a media-asset source tab; omitted = the timeline playhead. */
+  frame?: number
+  /** `seek` for a source tab; omitted = the store's timeline playhead. */
+  onSeek?: (frame: number) => void
+  /** Called on press; returns whether its own clock was running (so it can resume). */
+  onScrubStart?: () => boolean
+  /** Called on release with the value `onScrubStart` returned. */
+  onScrubEnd?: (wasPlaying: boolean) => void
+}): JSX.Element {
+  const { totalFrames, frame, onSeek, onScrubStart, onScrubEnd } = props
+  const storePlayhead = useStore((s) => s.playhead)
   const scrubbing = useStore((s) => s.scrubbing)
   const [hovered, setHovered] = useState(false)
   const barRef = useRef<HTMLDivElement>(null)
   const wasPlaying = useRef(false)
+  const playhead = frame ?? storePlayhead
+  const seek = onSeek ?? ((f: number) => useStore.getState().setPlayhead(f))
 
   /** The last frame the bar can reach — the clock stops at `totalFrames - 1`. */
   const lastFrame = Math.max(0, totalFrames - 1)
@@ -49,24 +61,25 @@ export function PreviewScrubBar(props: { totalFrames: number }): JSX.Element {
       /* nothing to capture */
     }
     const s = useStore.getState()
-    wasPlaying.current = s.playing
-    if (wasPlaying.current) s.setPlaying(false)
+    wasPlaying.current = onScrubStart ? onScrubStart() : s.playing
+    if (!onScrubStart && wasPlaying.current) s.setPlaying(false)
     s.setScrubbing(true)
-    s.setPlayhead(frameAt(e.clientX))
+    seek(frameAt(e.clientX))
   }
 
   const onMove = (e: ReactPointerEvent<HTMLDivElement>): void => {
     const s = useStore.getState()
     if (!s.scrubbing) return
-    s.setPlayhead(frameAt(e.clientX))
+    seek(frameAt(e.clientX))
   }
 
   const onUp = (e: ReactPointerEvent<HTMLDivElement>): void => {
     const s = useStore.getState()
     if (!s.scrubbing) return
-    s.setPlayhead(frameAt(e.clientX))
+    seek(frameAt(e.clientX))
     s.setScrubbing(false)
-    if (wasPlaying.current) s.setPlaying(true)
+    if (onScrubEnd) onScrubEnd(wasPlaying.current)
+    else if (wasPlaying.current) s.setPlaying(true)
   }
 
   return (

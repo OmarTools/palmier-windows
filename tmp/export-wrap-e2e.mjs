@@ -6,7 +6,6 @@
 import fs from 'node:fs'
 
 const MCP = 'http://127.0.0.1:19789/mcp'
-const GRAPH = 'C:/Users/aottw/Documents/Palmier Pro/export-tmp/filter-graph.txt'
 const OUT = 'C:/Users/aottw/Documents/Default Project/palmier-windows/tmp/export-wrap.mp4'
 const CLIP = 'c4mntupze'
 const LONG = 'The quick brown fox jumps over the lazy dog again and again and again'
@@ -137,7 +136,11 @@ const TMPDIR = 'C:/Users/aottw/Documents/Palmier Pro/export-tmp'
 const SNAP = 'C:/Users/aottw/Documents/Default Project/palmier-windows/tmp/export-graph-snap'
 fs.rmSync(SNAP, { recursive: true, force: true })
 fs.mkdirSync(SNAP, { recursive: true })
-if (fs.existsSync(GRAPH)) fs.rmSync(GRAPH)
+try {
+  for (const f of fs.readdirSync(TMPDIR)) {
+    if (/^filter-graph(-[0-9a-f]+)?\.txt$/.test(f)) fs.rmSync(TMPDIR + '/' + f, { force: true })
+  }
+} catch { /* staging dir does not exist yet */ }
 if (fs.existsSync(OUT)) fs.rmSync(OUT)
 const ex = await mcp('export_project', { mode: 'video', codec: 'H.264', outputPath: OUT, overwrite: true })
 if (ex.error || ex.status === 'error' || (ex.text && /expected one of|invalid|error/i.test(ex.text))) fail('export: ' + JSON.stringify(ex).slice(0, 400))
@@ -159,8 +162,11 @@ for (let i = 0; i < 240; i++) {
 }
 if (!job || job.status !== 'completed') fail('export did not complete: ' + JSON.stringify(job).slice(0, 300))
 console.log('export completed; snapshotted staging:', fs.readdirSync(SNAP).join(', ') || '(none)')
-const graphPath = SNAP + '/filter-graph.txt'
-if (!fs.existsSync(graphPath)) fail('no filter-graph.txt in the snapshot (PALMIER_FFMPEG_GRAPH not set in main?)')
+// The graph file is content-addressed (`filter-graph-<hash>.txt`) so overlapping
+// exports cannot clobber each other; older builds wrote a single `filter-graph.txt`.
+const graphName = fs.readdirSync(SNAP).find((f) => /^filter-graph(-[0-9a-f]+)?\.txt$/.test(f))
+if (!graphName) fail('no filter-graph*.txt in the snapshot (PALMIER_FFMPEG_GRAPH not set in main?)')
+const graphPath = SNAP + '/' + graphName
 const graph = fs.readFileSync(graphPath, 'utf8')
 if (!fs.existsSync(OUT)) fail('exported mp4 missing: ' + OUT)
 ok('export finished; graph captured (' + graph.length + ' bytes)')

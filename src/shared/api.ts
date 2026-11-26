@@ -96,6 +96,18 @@ export type ExtractAudioResult =
 export type MatteResult = { ok: true; path: string } | { ok: false; error: string }
 
 /**
+ * One parsed subtitle cue for the subtitle preview tab — `SubtitlePreviewView`'s
+ * `SubtitleCue` (index, timing in source seconds, text). Parsed in main by the same
+ * `parseSubtitles` the caption tools use, so SRT and WebVTT read identically.
+ */
+export interface MediaCue {
+  index: number
+  startSeconds: number
+  endSeconds: number
+  text: string
+}
+
+/**
  * Timeline clip waveform — `MediaVisualCache`'s audio half, pulled lazily per media
  * file: a dense peak envelope plus whole-file dead-air runs (the renderer windows
  * them per clip, so a trim drag never round-trips).
@@ -503,6 +515,11 @@ export interface PalmierApi {
   /** Resolves a manifest media id to a `palmier://` URL the renderer can play. */
   mediaUrl(mediaRef: string): Promise<string | null>
   mediaPath(mediaRef: string): Promise<string | null>
+  /**
+   * Subtitle preview tab: `SubtitleFileParser.parseFile(at:)` — the parsed cue list,
+   * or null when the asset/file cannot be read. UI-only; the MCP surface is unchanged.
+   */
+  mediaCues(mediaRef: string): Promise<MediaCue[] | null>
   /** Timeline clip waveform: envelope + dead-air runs for a media file, or null when it has no decodable audio. */
   waveformData(mediaRef: string): Promise<WaveformData | null>
   /** Scrub audio: a 48 kHz stereo PCM window for `media:audioWindow` (see `AudioWindowResult`). `denoised` reads the cached denoise bake instead of the source. */

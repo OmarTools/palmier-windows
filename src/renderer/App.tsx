@@ -188,7 +188,15 @@ function useShortcuts(): void {
       // return true for — so the browser's focus loop keeps the key, exactly as AppKit's
       // does when `adjacentId` comes back nil.
       if (key === 'Tab' && !mod && !e.altKey) {
-        const doc = useStore.getState().snapshot?.doc
+        const state = useStore.getState()
+        if (state.focusedPanel === 'preview') {
+          if (state.previewTabs.length >= 2) {
+            e.preventDefault()
+            state.selectAdjacentPreviewTab(e.shiftKey ? -1 : 1)
+          }
+          return
+        }
+        const doc = state.snapshot?.doc
         const open = doc?.openTimelineIds?.length ? doc.openTimelineIds : (doc?.timelines.map((t) => t.id) ?? [])
         const inTimelinePane = document.activeElement?.closest('.timeline-pane') != null
         if (inTimelinePane && open.length >= 2) {

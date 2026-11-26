@@ -33,6 +33,7 @@ import type { ExportJobRow } from '@shared/api'
 import { resolveFfmpeg } from '../ffmpeg'
 import { DENOISE_NR } from '../analysis/denoiseBake'
 import { evenSize, storageDir, writePackage } from '../store'
+import { roundedMaskPng } from './edgeMask'
 
 // ---------------------------------------------------------------- types
 
@@ -132,8 +133,6 @@ interface GraphCtx {
   tempFiles: TempFile[]
   /** text clips carrying an animation preset: preset -> count (aggregated warning) */
   animatedText: Map<string, number>
-  /** clips with rounded/soft edges (aggregated warning) */
-  roundedClips: number
   /** resolved source path -> ffmpeg input index */
   mediaInputs: Map<string, number>
   /** input index -> path ('' for lavfi inputs) */
@@ -200,7 +199,11 @@ function resolveEntrySource(entry: MediaManifestEntry, projectPath?: string): st
   if ('external' in entry.source) return entry.source.external.absolutePath
   const rel = entry.source.project.relativePath
   if (!projectPath) return null
-  return path.resolve(path.dirname(projectPath), rel)
+  // `projectPath` is the `.palmier` package DIRECTORY (`store.projectPath`),
+  // and `relativePath` is relative to that directory (`media/foo.png`), so it
+  // joins directly. `path.dirname` here pointed one level above the package and
+  // made every project-owned asset (matte, bytes import, capture_frame) vanish.
+  return path.resolve(projectPath, rel)
 }
 
 function findEntry(manifest: MediaManifest, id: string): MediaManifestEntry | undefined {
@@ -1108,9 +1111,9 @@ export interface ExportPlan {
 /**
  * Builds the ffmpeg filter graph WITHOUT rendering — the pre-flight behind
  * `export_project { dryRun }` and the submit response. Every approximation the
- * render would silently make (skipped text animation, square corners, keyframed
- * effects frozen at clip start, …) is listed before a single frame is encoded,
- * so a 125-second render can never surprise anyone again.
+ * render would silently make (skipped text animation, keyframed effects frozen
+ * at clip start, …) is listed before a single frame is encoded, so a 125-second
+ * render can never surprise anyone again.
  */
 export async function planExport(req: ExportRequest): Promise<ExportPlan | null> {
   const timeline = resolveTimeline(req.doc, req)
@@ -1160,7 +1163,6 @@ export function buildFilterGraph(
     warnings: [],
     tempFiles: [],
     animatedText: new Map(),
-    roundedClips: 0,
     mediaInputs: new Map(),
     inputPaths: ['', ''],
     videoMediaIds: new Set(),
@@ -1194,6 +1196,28 @@ export function buildFilterGraph(
     ctx.inputPaths.push(src)
     ctx.mediaInputs.set(src, idx)
     args.push('-i', src)
+    return idx
+  }
+
+  /**
+   * Rounded/soft edges are a static alpha mask over the scaled layer. The mask
+   * is rasterized once per unique geometry (`edgeMask.ts`) and looped at the
+   * project rate; the mask stream is shifted to the layer's start so
+   * `alphamerge` sees the same timestamps as the layer. This keeps the export
+   * exact without a per-frame filter.
+   */
+  const maskInputs = new Map<string, number>()
+  const registerMask = (w: number, h: number, rounding: number, softness: number): number => {
+    const key = `${w}x${h}:${round(rounding, 4)}:${round(softness, 4)}`
+    const hit = maskInputs.get(key)
+    if (hit !== undefined) return hit
+    const file = `edge-mask-${uid(8)}.png`
+    const p = path.join(storageDir(), 'export-tmp', file)
+    ctx.tempFiles.push({ path: p, content: roundedMaskPng(w, h, rounding, softness) })
+    const idx = ctx.inputPaths.length
+    ctx.inputPaths.push(p)
+    args.push('-loop', '1', '-framerate', n(fps), '-i', p)
+    maskInputs.set(key, idx)
     return idx
   }
 
@@ -1392,11 +1416,6 @@ export function buildFilterGraph(
       const crop = cropFilter(clip)
       if (crop) chain.push(`${crop},`)
 
-      if (clip.edgeRounding > 0 || clip.edgeSoftness > 0) {
-        // Aggregated into one loud warning at the end of the graph build.
-        ctx.roundedClips++
-      }
-
       const fx = buildFx(clip.effects, ctx)
       if (fx.inline.length) chain.push(`${fx.inline.join(',')},`)
 
@@ -1408,6 +1427,19 @@ export function buildFilterGraph(
       if (t.flipHorizontal) tail.push('hflip')
       if (t.flipVertical) tail.push('vflip')
       tail.push('format=rgba')
+
+      // Edge rounding happens on the scaled layer, before rotation — the
+      // preview rounds the source layer then transforms it (`applyEdgeRounding`
+      // runs in `buildSourceLayer`). The mask is a separate looped PNG input.
+      if (clip.edgeRounding > 0) {
+        const maskIdx = registerMask(g.w, g.h, clip.edgeRounding, clip.edgeSoftness ?? 0)
+        vseg.push(`${chain.join('')}${tail.join(',')}[ra${seq}]`)
+        vseg.push(`[${maskIdx}:v]format=gray,setpts=PTS+${n(startSec)}/TB[rm${seq}]`)
+        chain.length = 0
+        tail.length = 0
+        tail.push(`[ra${seq}][rm${seq}]alphamerge`)
+      }
+
       if (rotating) {
         tail.push(`rotate=${n(round((t.rotation * Math.PI) / 180, 6))}:c=none:ow=${g.rw}:oh=${g.rh}`)
       }
@@ -1417,7 +1449,7 @@ export function buildFilterGraph(
         if (seg) tail.push(seg.slice(1))
       }
       tail.push(...clipFadeTail(clip, startSec, fps))
-      chain.push(tail.join(','))
+      if (chain.length) chain.push(tail.join(','))
 
       if (clip.blendMode && clip.blendMode !== 'normal') {
         ctx.warnings.push(
@@ -1438,7 +1470,7 @@ export function buildFilterGraph(
 
       // apply split/blend "work" effects as labelled segments
       let current = lay
-      vseg.push(`${chain.join('')}${current}`)
+      vseg.push(chain.length ? `${chain.join('')}${current}` : `${tail.join(',')}${current}`)
       for (const eff of fx.works) {
         if (!eff || eff.kind !== 'work') continue
         seq++
@@ -1527,12 +1559,6 @@ export function buildFilterGraph(
     ctx.warnings.push(
       `TEXT ANIMATION IS NOT EXPORTED: ${total} text ${total === 1 ? 'clip carries' : 'clips carry'} animation ` +
         `presets (${byPreset}) — they will export as static text. The preview shows the animation.`,
-    )
-  }
-  if (ctx.roundedClips > 0) {
-    ctx.warnings.push(
-      `rounded/soft clip edges are not supported by the FFmpeg exporter: ${ctx.roundedClips} ` +
-        `${ctx.roundedClips === 1 ? 'clip exports' : 'clips export'} with square corners.`,
     )
   }
 

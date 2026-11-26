@@ -284,6 +284,12 @@ async function projectAction(
   s.setMarkerSel([])
   s.setMarkerEditor(null)
   s.setPlayhead(0)
+  // New/open swaps the editor view model, so the preview tab strip goes back to the
+  // timeline alone (`closeAllPreviewTabs`) and the shared source clock rewinds.
+  if (id === 'newProject' || id === 'openProject') {
+    s.closeAllPreviewTabs()
+    s.setSourcePlayhead(0)
+  }
   if (id !== 'save') s.notify(result.name ? `${id === 'newProject' ? 'New project' : 'Opened'}: ${result.name}` : t('Done'))
 }
 

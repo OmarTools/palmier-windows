@@ -24,6 +24,7 @@ import { mediaUrlFor, registerMediaProtocol, registerMediaSchemes } from './medi
 import { runFfmpeg } from './ffmpeg'
 import { thumbnails } from './thumbnails'
 import { waveformDataFor } from './analysis/visuals'
+import { parseSubtitles } from './mcp/impl/media'
 import { decodeAudioWindow } from './analysis/scrubPcm'
 import { bakeDenoised, cachedDenoisedPath } from './analysis/denoiseBake'
 import { getSettings, settingsView, updateSettings } from './settings'
@@ -3887,6 +3888,18 @@ function registerIpc(): void {
   ipcMain.handle('media:path', (_e, mediaRef: string) => {
     try {
       return store.resolveSource(store.asset(String(mediaRef)))
+    } catch {
+      return null
+    }
+  })
+
+  // Subtitle preview tab - `SubtitleFileParser.parseFile(at:)`: the parsed cue list
+  // for one subtitle asset, using the same parser the caption tools read files with.
+  // UI-only IPC like `media:path`; the MCP surface stays at 50.
+  ipcMain.handle('media:cues', (_e, mediaRef: string) => {
+    try {
+      const file = store.resolveSource(store.asset(String(mediaRef)))
+      return parseSubtitles(fs.readFileSync(file, 'utf8'))
     } catch {
       return null
     }

@@ -11,8 +11,17 @@ tmp/**/*.jpeg
 tmp/**/*.mp4
 tmp/**/*.wav
 tmp/**/*.raw
+tmp/**/*.rgba
+tmp/**/*.srt
 tmp/**/*.log
+tmp/**/*.err
 tmp/**/*.cube
+
+# Diagnostic dumps written by the audit probes and the export-graph snapshotter.
+tmp/audit-*.json
+tmp/schema-diff.json
+tmp/tools-port.json
+tmp/export-graph-snap/
 
 # Generated media assets from editing sessions (not source)
 generated/

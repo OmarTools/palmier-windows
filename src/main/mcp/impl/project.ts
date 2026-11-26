@@ -723,8 +723,8 @@ export const exportProject = async (args: Record<string, unknown>, ctx?: { sourc
   }
 
   // Pre-flight: build the ffmpeg graph NOW, without rendering, so every
-  // approximation the export would make (skipped text animation, square corners,
-  // frozen keyframes, …) is visible BEFORE a long encode starts. `dryRun` stops
+  // approximation the export would make (skipped text animation, frozen
+  // keyframes, …) is visible BEFORE a long encode starts. `dryRun` stops
   // here; a real submit carries the same list in its response.
   const plan = mode === 'video' ? await planExport(request) : null
 

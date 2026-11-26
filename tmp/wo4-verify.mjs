@@ -93,9 +93,16 @@ async function main() {
   check('inspect_timeline under 5s', inspMs < 5000, `${inspMs}ms`)
 
   console.log('\n— 2. inspect_timeline depth:full —')
+  // State-dependent: this battery is normally run from the launcher with no project
+  // open. The full serialization is re-checked on the scratch project in section 4;
+  // here, accept either the complete payload or the clean no-project error.
   const full = await call('inspect_timeline', { maxFrames: 1, depth: 'full' })
-  check('depth:full returns timeline object', !full.isError && Array.isArray(full.payload?.timeline?.tracks), full.text.slice(0, 200))
-  check('timeline carries clips', (full.payload?.timeline?.tracks?.some((t) => (t.clips?.length ?? 0) > 0) ?? false))
+  const fullNoProject = full.isError && /no project|open a project/i.test(full.text)
+  check(
+    'depth:full returns the timeline (or a clean no-project error)',
+    fullNoProject || (!full.isError && Array.isArray(full.payload?.timeline?.tracks)),
+    full.text.slice(0, 200),
+  )
 
   console.log('\n— 3. resources: palmier://tools schema —')
   const rl = await rpc('resources/list', {})
@@ -156,7 +163,18 @@ async function main() {
   check('text track sits BEHIND the video track (higher index)', textTrackIdx > videoTrackIdx, `text@${textTrackIdx} video@${videoTrackIdx}`)
   const textClipId = tracks[textTrackIdx]?.clips?.find((c) => c.type === 'text')?.clipId
 
-  // edgeRounding on the video clip → aggregated square-corners warning
+  // depth:'full' — the complete serialized timeline on a project that is open.
+  const full2 = await call('inspect_timeline', { depth: 'full' })
+  const fullTracks = full2.payload?.timeline?.tracks ?? []
+  check('depth:full returns timeline object', !full2.isError && Array.isArray(full2.payload?.timeline?.tracks), full2.text.slice(0, 200))
+  check(
+    'depth:full carries the scratch clips',
+    fullTracks.some((t) => (t.clips?.length ?? 0) > 0),
+    `${fullTracks.length} tracks`,
+  )
+
+  // edgeRounding on the video clip → exportable now (static mask), so the old
+  // square-corners warning must be gone from the pre-flight.
   const videoClipId = tracks[videoTrackIdx]?.clips?.[0]?.clipId
   const er = await call('set_clip_properties', { clipIds: [videoClipId], edgeRounding: 0.15 })
   check('set edgeRounding 0.15', !er.isError, er.text.slice(0, 200))
@@ -171,8 +189,8 @@ async function main() {
   check('graphChars exceeds the old 32k command-line limit', graphChars > 32000, graphChars)
   const animWarn = (dry.payload?.warnings ?? []).find((w) => w.includes('TEXT ANIMATION IS NOT EXPORTED'))
   check('aggregated TEXT ANIMATION warning present with a count', !!animWarn && animWarn.includes('40'), animWarn)
-  const roundWarn = (dry.payload?.warnings ?? []).find((w) => w.includes('rounded/soft clip edges'))
-  check('aggregated square-corners warning present with a count', !!roundWarn && roundWarn.includes('1'), roundWarn)
+  const roundWarn = (dry.payload?.warnings ?? []).find((w) => w.includes('square corners') || w.includes('rounded/soft clip edges'))
+  check('rounded edges no longer warn (static mask export)', !roundWarn, roundWarn)
   console.log(`  · dryRun took ${dryMs}ms, graphChars=${graphChars}`)
 
   console.log('\n— 6. real full export with wait:true (ENAMETOOLONG fix) —')

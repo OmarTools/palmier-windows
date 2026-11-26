@@ -11,6 +11,7 @@
  *    moves both its timeline position (`setpts`) and its source window (`trim`).
  */
 import { describe, expect, it } from 'vitest'
+import path from 'node:path'
 import { Clip, Effect, MediaManifest, Timeline, makeClip, makeTimeline, makeTrack } from '@shared/model'
 import { buildFilterGraph } from './exporter'
 
@@ -196,3 +197,132 @@ describe('Voice Denoise in the export graph (insertDenoisedTwin\'s blend)', () =
     expect(g).toContain('[weta1]')
   })
 })
+
+// ---------------------------------------------------------------------------
+// Project-owned media — `source.project.relativePath` is package-relative
+// ---------------------------------------------------------------------------
+
+describe('project-owned media paths', () => {
+  it('resolves relativePath inside the .palmier package (not its parent)', () => {
+    const clip = makeClip({ id: 'p', mediaRef: MEDIA, startFrame: 0, durationFrames: 30 })
+    const timeline = makeTimeline({ id: 'tl', tracks: [makeTrack({ id: 't', type: 'video', clips: [clip] })] })
+    const manifest: MediaManifest = {
+      version: 2,
+      folders: [],
+      entries: [{
+        id: MEDIA,
+        name: 'matte.png',
+        type: 'image',
+        duration: 0,
+        source: { project: { relativePath: 'media/matte-1234.png' } },
+      }],
+    }
+    const projectPath = path.join(path.sep, 'projects', 'Scratch.palmier')
+    const res = buildFilterGraph(timeline, manifest, { projectPath, includeAudio: false })
+    // The old `path.dirname(projectPath)` resolved one level above the package,
+    // which is where every matte/bytes/capture export failed to open its input.
+    expect(res.args).toContain(path.resolve(projectPath, 'media', 'matte-1234.png'))
+    expect(res.warnings.join('\n')).not.toContain('source unavailable')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Rounded / soft edges — a static mask PNG per geometry, merged before rotation
+// ---------------------------------------------------------------------------
+
+function roundedGraph(
+  clips: { rounding: number; softness?: number; startFrame?: number; id?: string }[],
+): ReturnType<typeof buildFilterGraph> {
+  const list = clips.map((c, i) =>
+    makeClip({
+      id: c.id ?? `r${i}`,
+      mediaRef: MEDIA,
+      startFrame: c.startFrame ?? i * 60,
+      durationFrames: 30,
+      edgeRounding: c.rounding,
+      edgeSoftness: c.softness ?? 0,
+    }),
+  )
+  const timeline = makeTimeline({ id: 'tl', tracks: [makeTrack({ id: 't', type: 'video', clips: list })] })
+  const manifest: MediaManifest = {
+    version: 2,
+    folders: [],
+    entries: [{
+      id: MEDIA,
+      name: 'v.mp4',
+      type: 'video',
+      duration: 10,
+      hasAudio: false,
+      source: { external: { absolutePath: 'C:/media/v.mp4' } },
+    }],
+  }
+  return buildFilterGraph(timeline, manifest, {})
+}
+
+describe('rounded / soft clip edges in the export graph', () => {
+  it('rasterizes a mask and merges it into the scaled layer before rotation', () => {
+    const res = roundedGraph([{ rounding: 0.5, startFrame: 30 }])
+    const g = res.filterGraph
+    // no more "square corners" approximation warning
+    expect(res.warnings.join('\n')).not.toContain('square corners')
+    // one static PNG, looped at the project rate and shifted to the layer start
+    const masks = res.tempFiles.filter((t) => t.path.endsWith('.png'))
+    expect(masks).toHaveLength(1)
+    expect(Buffer.isBuffer(masks[0].content)).toBe(true)
+    expect(res.args.join(' ')).toContain('-loop 1 -framerate 30 -i')
+    expect(g).toContain('format=rgba[ra0]')
+    expect(g).toContain('format=gray,setpts=PTS+1/TB[rm0]')
+    expect(g).toContain('[ra0][rm0]alphamerge[lay0]')
+  })
+
+  it('rotates the rounded layer, not the rounded box', () => {
+    const clip = makeClip({
+      id: 'rot',
+      mediaRef: MEDIA,
+      startFrame: 0,
+      durationFrames: 30,
+      edgeRounding: 0.4,
+      transform: { ...defaultTransformForTest(), rotation: 45 },
+    })
+    const timeline = makeTimeline({ id: 'tl', tracks: [makeTrack({ id: 't', type: 'video', clips: [clip] })] })
+    const manifest: MediaManifest = {
+      version: 2,
+      folders: [],
+      entries: [{
+        id: MEDIA,
+        name: 'v.mp4',
+        type: 'video',
+        duration: 10,
+        hasAudio: false,
+        source: { external: { absolutePath: 'C:/media/v.mp4' } },
+      }],
+    }
+    const g = buildFilterGraph(timeline, manifest, {}).filterGraph
+    expect(g.indexOf('alphamerge')).toBeLessThan(g.indexOf('rotate='))
+  })
+
+  it('shares one mask across clips with the same geometry', () => {
+    const res = roundedGraph([
+      { rounding: 0.5, id: 'a', startFrame: 0 },
+      { rounding: 0.5, id: 'b', startFrame: 60 },
+    ])
+    expect(res.tempFiles.filter((t) => t.path.endsWith('.png'))).toHaveLength(1)
+    // two layers still get their own merge and their own PTS shift
+    expect(res.filterGraph).toContain('[ra0][rm0]alphamerge')
+    expect(res.filterGraph).toContain('[ra1][rm1]alphamerge')
+    expect(res.filterGraph).toContain('setpts=PTS+2/TB[rm1]')
+  })
+
+  it('adds no mask input for square clips', () => {
+    const res = roundedGraph([{ rounding: 0 }])
+    expect(res.tempFiles.filter((t) => t.path.endsWith('.png'))).toHaveLength(0)
+    expect(res.filterGraph).not.toContain('alphamerge')
+    expect(res.args.join(' ')).not.toContain('edge-mask')
+  })
+})
+
+/** `makeClip` fills the default transform itself; this just keeps the rotation test short. */
+function defaultTransformForTest(): Clip['transform'] {
+  return makeClip({ id: 'x', mediaRef: MEDIA, startFrame: 0, durationFrames: 1 }).transform
+}
+

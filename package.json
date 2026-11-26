@@ -6,6 +6,13 @@
   "author": "Palmier Windows Port",
   "license": "GPL-3.0-only",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OmarTools/palmier-windows.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",

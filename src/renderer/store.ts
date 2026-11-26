@@ -65,6 +65,27 @@ export interface SlipPreviewState {
   outFrame: number
 }
 
+/**
+ * `PreviewTab` (PreviewTab.swift) — the timeline tab plus any media-asset source
+ * tabs opened from the library. `mediaRef === null` is the timeline tab and is
+ * never closeable; every other tab names one manifest entry (the label is read
+ * live from the manifest so a rename reaches the tab bar without a tab rebuild).
+ */
+export const TIMELINE_PREVIEW_TAB_ID = '__timeline__'
+
+export interface PreviewTabInfo {
+  id: string
+  mediaRef: string | null
+}
+
+export const TIMELINE_PREVIEW_TAB: PreviewTabInfo = {
+  id: TIMELINE_PREVIEW_TAB_ID,
+  mediaRef: null
+}
+
+/** `PreviewTab.mediaAssetTabId(for:)`. */
+export const mediaPreviewTabId = (mediaRef: string): string => `media_${mediaRef}`
+
 export interface AppState {
   snapshot: DocSnapshot | null
   activeTimelineId: string | null
@@ -74,7 +95,6 @@ export interface AppState {
   /** pixels per frame */
   zoom: number
   scrollX: number
-  grid: boolean
   muted: boolean
   busy: number
   toast: Toast | null
@@ -140,6 +160,23 @@ export interface AppState {
    * out (null otherwise). Source frames, not timeline frames.
    */
   slipPreview: SlipPreviewState | null
+  /**
+   * `EditorViewModel.previewTabs` — the timeline tab (always first, never closeable)
+   * plus one source tab per media preview the library has opened. `activePreviewTabId`
+   * names the shown tab; the history pair is the back/forward stack (`TabStrip`'s
+   * chevrons and `pushPreviewHistory`).
+   */
+  previewTabs: PreviewTabInfo[]
+  activePreviewTabId: string
+  previewTabHistory: string[]
+  previewTabHistoryIndex: number
+  /**
+   * `EditorViewModel.sourcePlayheadFrame` — the frame a media-asset preview tab seeks
+   * to. Shared by every media tab, exactly like the original's single Int.
+   */
+  sourcePlayhead: number
+  /** `VideoEngine.togglePlayback`'s source mode — a media tab's own transport clock. */
+  sourcePlaying: boolean
   /**
    * `EditorViewModel.cropEditingActive` — the Inspector's "Crop" toggle puts the preview
    * canvas into crop mode: the crop overlay takes over from the transform overlay and
@@ -211,7 +248,6 @@ export interface AppState {
   setPlaying(p: boolean): void
   setZoom(z: number): void
   setScrollX(x: number): void
-  setGrid(v: boolean): void
   setMuted(v: boolean): void
   setScrubbing(v: boolean): void
   setFocusedPanel(p: PanelId | null): void
@@ -221,6 +257,23 @@ export interface AppState {
   mediaNavigateUp(): void
   toggleMaximizedPanel(): void
   setSlipPreview(v: SlipPreviewState | null): void
+  /**
+   * `EditorViewModel.selectMediaAsset` / `openPreviewTab(for:atSourceFrame:)` — show a
+   * media source tab (adding it when new), seek its source playhead, and (when
+   * `syncSelection` holds, the plain-click path) drop clip selection the way
+   * `selectMediaAsset` does. The tab strip's own switch/history paths leave the
+   * timeline selection alone, as the Swift methods do.
+   */
+  openPreviewTab(mediaRef: string, atSourceFrame?: number, syncSelection?: boolean): void
+  closePreviewTab(id: string): void
+  selectPreviewTab(id: string): void
+  /** `selectAdjacentPreviewTab(delta:)` — Tab / Shift+Tab while the preview has focus. */
+  selectAdjacentPreviewTab(delta: number): boolean
+  goBackPreviewTab(): void
+  goForwardPreviewTab(): void
+  closeAllPreviewTabs(): void
+  setSourcePlayhead(frame: number): void
+  setSourcePlaying(v: boolean): void
   setCropEditing(v: boolean): void
   setCropAspect(a: CropAspect): void
   setChromaSampling(id: string | null): void
@@ -371,6 +424,44 @@ function defaultSplitSizes(): Record<string, number> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Preview-tab history helpers — `pushPreviewHistory` / `stepPreviewHistory`
+// ---------------------------------------------------------------------------
+
+/** `pushPreviewHistory` — truncate the forward tail, then append unless already last. */
+function pushPreviewHistory(
+  history: string[],
+  index: number,
+  id: string
+): { history: string[]; index: number } {
+  const kept = history.slice(0, index + 1)
+  if (kept[kept.length - 1] === id) return { history: kept, index: Math.max(0, kept.length - 1) }
+  kept.push(id)
+  return { history: kept, index: kept.length - 1 }
+}
+
+/** `stepPreviewHistory` — move one entry; a repeat of the active tab only moves the index. */
+function stepPreviewHistory(
+  get: () => AppState,
+  set: (partial: Partial<AppState>) => void,
+  delta: number
+): void {
+  const state = get()
+  const next = state.previewTabHistoryIndex + delta
+  if (!state.previewTabHistory[next]) return
+  const id = state.previewTabHistory[next]
+  if (state.activePreviewTabId === id) {
+    set({ previewTabHistoryIndex: next })
+    return
+  }
+  set({
+    previewTabHistoryIndex: next,
+    activePreviewTabId: id,
+    sourcePlaying: false,
+    playing: id === TIMELINE_PREVIEW_TAB_ID ? state.playing : false
+  })
+}
+
 export const useStore = create<AppState>((set, get) => ({
   snapshot: null,
   activeTimelineId: null,
@@ -379,7 +470,6 @@ export const useStore = create<AppState>((set, get) => ({
   playing: false,
   zoom: 4,
   scrollX: 0,
-  grid: false,
   muted: false,
   busy: 0,
   toast: null,
@@ -402,6 +492,12 @@ export const useStore = create<AppState>((set, get) => ({
   focusedPanel: null,
   maximizedPanel: null,
   slipPreview: null,
+  previewTabs: [TIMELINE_PREVIEW_TAB],
+  activePreviewTabId: TIMELINE_PREVIEW_TAB_ID,
+  previewTabHistory: [TIMELINE_PREVIEW_TAB_ID],
+  previewTabHistoryIndex: 0,
+  sourcePlayhead: 0,
+  sourcePlaying: false,
   cropEditing: false,
   cropAspect: { kind: 'free' },
   chromaSampling: null,
@@ -475,6 +571,27 @@ export const useStore = create<AppState>((set, get) => ({
         ? state.markerEditorId
         : null
 
+      // Media preview tabs die with their asset (`closePreviewTab` on delete), and
+      // the history drops every closed id before the index is clamped.
+      const liveMedia = new Set(next.manifest.entries.map((e) => e.id))
+      const goneTabs = new Set(
+        state.previewTabs.filter((t) => t.mediaRef && !liveMedia.has(t.mediaRef)).map((t) => t.id)
+      )
+      let previewTabs = state.previewTabs
+      let previewTabHistory = state.previewTabHistory
+      let previewTabHistoryIndex = state.previewTabHistoryIndex
+      let activePreviewTabId = state.activePreviewTabId
+      if (goneTabs.size) {
+        previewTabs = previewTabs.filter((t) => !goneTabs.has(t.id))
+        if (!previewTabs.length) previewTabs = [TIMELINE_PREVIEW_TAB]
+        previewTabHistory = previewTabHistory.filter((id) => !goneTabs.has(id))
+        if (!previewTabHistory.length) previewTabHistory = [TIMELINE_PREVIEW_TAB_ID]
+        previewTabHistoryIndex = Math.min(previewTabHistoryIndex, previewTabHistory.length - 1)
+        if (goneTabs.has(activePreviewTabId) || !previewTabs.some((t) => t.id === activePreviewTabId)) {
+          activePreviewTabId = previewTabHistory[previewTabHistoryIndex] ?? TIMELINE_PREVIEW_TAB_ID
+        }
+      }
+
       set({
         snapshot: next,
         activeTimelineId: timeline?.id ?? null,
@@ -482,6 +599,11 @@ export const useStore = create<AppState>((set, get) => ({
         markerSel,
         markerEditorId,
         playhead,
+        previewTabs,
+        previewTabHistory,
+        previewTabHistoryIndex,
+        activePreviewTabId,
+        sourcePlaying: activePreviewTabId === state.activePreviewTabId ? state.sourcePlaying : false,
         // `TimelineKeyframeLaneState.update` also resets when `timelineId` changes.
         keyframeLanes: timeline?.id === state.activeTimelineId ? state.keyframeLanes : []
       })
@@ -539,10 +661,6 @@ export const useStore = create<AppState>((set, get) => ({
     set({ scrollX: Math.max(0, x) })
   },
 
-  setGrid(v) {
-    set({ grid: v })
-  },
-
   setMuted(v) {
     set({ muted: v })
   },
@@ -581,6 +699,104 @@ export const useStore = create<AppState>((set, get) => ({
 
   setSlipPreview(v) {
     set({ slipPreview: v })
+  },
+
+  // ---------------------------------------------------------------------------
+  // Preview tabs — `EditorViewModel+PreviewTabs.swift`
+  // ---------------------------------------------------------------------------
+
+  openPreviewTab(mediaRef, atSourceFrame = 0, syncSelection = true) {
+    const state = get()
+    const entry = state.snapshot?.manifest.entries.find((e) => e.id === mediaRef)
+    if (!entry) return
+    const id = mediaPreviewTabId(mediaRef)
+    const tabs = state.previewTabs.some((t) => t.id === id)
+      ? state.previewTabs
+      : [...state.previewTabs, { id, mediaRef }]
+    const history = pushPreviewHistory(state.previewTabHistory, state.previewTabHistoryIndex, id)
+    set({
+      previewTabs: tabs,
+      activePreviewTabId: id,
+      previewTabHistory: history.history,
+      previewTabHistoryIndex: history.index,
+      sourcePlayhead: Math.max(0, Math.round(atSourceFrame)),
+      sourcePlaying: false,
+      // `selectMediaAsset` clears the timeline selection before opening; the
+      // toggle/range click path (syncSelection false) leaves it be.
+      ...(syncSelection ? { selection: [], markerSel: [], markerEditorId: null } : {})
+    })
+  },
+
+  closePreviewTab(id) {
+    if (id === TIMELINE_PREVIEW_TAB_ID) return
+    const state = get()
+    const tabs = state.previewTabs.filter((t) => t.id !== id)
+    if (tabs.length === state.previewTabs.length) return
+    let history = state.previewTabHistory.filter((h) => h !== id)
+    if (!history.length) history = [TIMELINE_PREVIEW_TAB_ID]
+    const index = Math.min(state.previewTabHistoryIndex, history.length - 1)
+    const active = state.activePreviewTabId === id
+      ? history[index] ?? TIMELINE_PREVIEW_TAB_ID
+      : state.activePreviewTabId
+    set({
+      previewTabs: tabs,
+      previewTabHistory: history,
+      previewTabHistoryIndex: index,
+      activePreviewTabId: active,
+      sourcePlaying: false,
+      playing: active === TIMELINE_PREVIEW_TAB_ID ? state.playing : false
+    })
+  },
+
+  selectPreviewTab(id) {
+    const state = get()
+    if (state.activePreviewTabId === id) return
+    if (!state.previewTabs.some((t) => t.id === id)) return
+    const history = pushPreviewHistory(state.previewTabHistory, state.previewTabHistoryIndex, id)
+    set({
+      activePreviewTabId: id,
+      previewTabHistory: history.history,
+      previewTabHistoryIndex: history.index,
+      sourcePlaying: false,
+      playing: id === TIMELINE_PREVIEW_TAB_ID ? state.playing : false
+    })
+  },
+
+  selectAdjacentPreviewTab(delta) {
+    const state = get()
+    const ids = state.previewTabs.map((t) => t.id)
+    const current = ids.indexOf(state.activePreviewTabId)
+    if (current < 0 || ids.length < 2) return false
+    const next = ids[((current + delta) % ids.length + ids.length) % ids.length]
+    get().selectPreviewTab(next)
+    return true
+  },
+
+  goBackPreviewTab() {
+    stepPreviewHistory(get, set, -1)
+  },
+
+  goForwardPreviewTab() {
+    stepPreviewHistory(get, set, 1)
+  },
+
+  closeAllPreviewTabs() {
+    set({
+      previewTabs: [TIMELINE_PREVIEW_TAB],
+      activePreviewTabId: TIMELINE_PREVIEW_TAB_ID,
+      previewTabHistory: [TIMELINE_PREVIEW_TAB_ID],
+      previewTabHistoryIndex: 0,
+      sourcePlaying: false,
+      playing: false
+    })
+  },
+
+  setSourcePlayhead(frame) {
+    set({ sourcePlayhead: Math.max(0, frame) })
+  },
+
+  setSourcePlaying(v) {
+    set({ sourcePlaying: v })
   },
 
   setCropEditing(v) {

@@ -453,6 +453,12 @@ function MediaBrowser(): JSX.Element {
   selRef.current = sel
   /** The ordered id list (folders + assets), for the marquee's `mousemove`. */
   const orderedRef = useRef<string[]>([])
+  /**
+   * A range/toggle click opens the source tab but `syncSelectionToActiveTab` must not
+   * overwrite the selection the click just made; the active-id effect consumes this.
+   */
+  const skipPreviewTabSync = useRef(false)
+  const activePreviewTabId = useStore((s) => s.activePreviewTabId)
 
   const POPUP_IDS = [
     'media-ctx-menu',
@@ -495,6 +501,27 @@ function MediaBrowser(): JSX.Element {
       document.removeEventListener('keydown', onKey)
     }
   }, [menu, folderMenu, tlMenu, bgMenu, moreOpen, zoomOpen])
+
+  /**
+   * `syncSelectionToActiveTab()` — the tab strip, back/forward, a close and an asset
+   * click all land here. A plain click already wrote the panel selection, so
+   * `skipPreviewTabSync` swallows the effect for the resulting id change.
+   */
+  useEffect(() => {
+    if (skipPreviewTabSync.current) {
+      skipPreviewTabSync.current = false
+      return
+    }
+    const s = useStore.getState()
+    const tab = s.previewTabs.find((t) => t.id === s.activePreviewTabId)
+    if (tab?.mediaRef) {
+      setSel([tab.mediaRef])
+      setAnchor(tab.mediaRef)
+    } else {
+      setSel([])
+      setAnchor(null)
+    }
+  }, [activePreviewTabId])
 
   // Column count comes from the measured width: `gridDimensions(for:)`'s formula.
   useEffect(() => {
@@ -1342,7 +1369,15 @@ function MediaBrowser(): JSX.Element {
       onClick={(e) => {
         setMenu(null)
         setBgMenu(null)
-        selectTile(entry.id, modeOf(e))
+        const mode = modeOf(e)
+        selectTile(entry.id, mode)
+        // `selectMediaPanelItem` → `previewMediaPanelAsset`: every click opens the
+        // asset's source tab; only the replacing path also clears the timeline
+        // selection (`selectMediaAsset`). Range/toggle keep the panel selection.
+        const before = useStore.getState().activePreviewTabId
+        useStore.getState().openPreviewTab(entry.id, 0, mode === 'replacing')
+        skipPreviewTabSync.current =
+          mode !== 'replacing' && useStore.getState().activePreviewTabId !== before
       }}
       onContextMenu={(e) => beginContext(e, entry)}
       title={`${entry.name}${entry.generationStatus ? ` (${entry.generationStatus})` : ''}`}
@@ -1474,7 +1509,18 @@ function MediaBrowser(): JSX.Element {
           setFolderMenu(null)
           setTlMenu(null)
           setBgMenu(null)
-          selectTile(hit.mediaRef, modeOf(e))
+          const mode = modeOf(e)
+          selectTile(hit.mediaRef, mode)
+          const before = useStore.getState().activePreviewTabId
+          useStore
+            .getState()
+            .openPreviewTab(
+              hit.mediaRef,
+              Math.round(hit.startSeconds * (timeline?.fps || 30)),
+              mode === 'replacing'
+            )
+          skipPreviewTabSync.current =
+            mode !== 'replacing' && useStore.getState().activePreviewTabId !== before
         }}
         title={entry ? entry.name : hit.name}
       >

@@ -871,9 +871,9 @@ export function TimelinePanel(): JSX.Element {
   // ------------------------------------------------------------------ drop
 
   /** A tool receipt carries its payload as JSON in `text`; non-JSON means the tool erred. */
-  const importReceipt = (text: string): { mediaRef?: string; type?: string } | null => {
+  const importReceipt = (text: string): { mediaRef?: string; type?: string; name?: string } | null => {
     try {
-      return JSON.parse(text) as { mediaRef?: string; type?: string }
+      return JSON.parse(text) as { mediaRef?: string; type?: string; name?: string }
     } catch {
       return null
     }
@@ -912,6 +912,7 @@ export function TimelinePanel(): JSX.Element {
     startFrame: number
   ): Promise<void> => {
     const placements: { mediaRef: string; audio: boolean }[] = []
+    const subtitles: { mediaRef: string; name?: string }[] = []
     for (const file of files) {
       const path = droppedPath(file)
       if (!path) {
@@ -922,7 +923,21 @@ export function TimelinePanel(): JSX.Element {
       if (!res) continue
       const payload = importReceipt(res.text)
       if (!payload?.mediaRef) continue
+      // `TimelineView`'s Finder drop splits subtitle files out: they become caption
+      // clips (`placeCaptions(fromSubtitleAssets:)`), never timeline clips.
+      if (payload.type === 'subtitle') {
+        subtitles.push({ mediaRef: payload.mediaRef, name: payload.name })
+        continue
+      }
       placements.push({ mediaRef: payload.mediaRef, audio: payload.type === 'audio' })
+    }
+    for (const sub of subtitles) {
+      const ok = await run('add_captions', { subtitleMediaRef: sub.mediaRef })
+      if (ok) {
+        useStore.getState().notify(
+          `Added captions from ${sub.name ?? 'subtitle file'}`
+        )
+      }
     }
     if (!placements.length) return
     await placeWithSettingsCheck(
@@ -972,6 +987,14 @@ export function TimelinePanel(): JSX.Element {
       }
     }
     const entry = snapshot?.manifest.entries.find((e) => e.id === mediaRef)
+    // A subtitle tile dropped from the media panel places its cues as captions, exactly
+    // like the original's internal drag (`TimelineView`'s `assetsFromDragPayload` split).
+    if (entry && (entry.type as string) === 'subtitle') {
+      void run('add_captions', { subtitleMediaRef: mediaRef }).then((res) => {
+        if (res) useStore.getState().notify(`Added captions from ${entry.name}`)
+      })
+      return
+    }
     void placeWithSettingsCheck([mediaRef], () =>
       run('add_clips', clipArgs(mediaRef, entry?.type === 'audio', track, trackIndex, startFrame, source))
     )

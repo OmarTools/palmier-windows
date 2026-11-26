@@ -51,6 +51,7 @@ const api: PalmierApi = {
   exists: (target) => ipcRenderer.invoke('fs:exists', target),
   mediaUrl: (mediaRef) => ipcRenderer.invoke('media:url', mediaRef),
   mediaPath: (mediaRef) => ipcRenderer.invoke('media:path', mediaRef),
+  mediaCues: (mediaRef) => ipcRenderer.invoke('media:cues', mediaRef),
   waveformData: (mediaRef) => ipcRenderer.invoke('media:waveform', mediaRef),
   audioWindow: (mediaRef, startSec, seconds, denoised) => ipcRenderer.invoke('media:audioWindow', mediaRef, startSec, seconds, denoised),
   denoiseBake: (mediaRef) => ipcRenderer.invoke('media:denoiseBake', mediaRef),
