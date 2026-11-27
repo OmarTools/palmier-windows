@@ -572,6 +572,16 @@ export interface PalmierApi {
   setTrackHeight(payload: { trackId: string; height: number }): Promise<SetTrackHeightResult>
   /** Timeline tab strip: close / close others / close all / show all open tabs. */
   timelineTabs(payload: { op: TimelineTabOp; timelineId?: string }): Promise<TimelineTabsResult>
+  /**
+   * Per-timeline playhead / zoom / horizontal scroll (`ProjectFile.viewStates`).
+   * UI-only, like `timelineTabs`; the tool surface stays at 50.
+   */
+  viewStateSet(payload: {
+    timelineId: string
+    playheadFrame?: number
+    zoom?: number
+    scrollX?: number
+  }): Promise<void>
   /** Export sheet: drop finished queue rows (one `jobId`, or all when omitted). */
   clearFinishedExports(jobId?: string | null): Promise<number>
   /** Export sheet: Palmier Project size estimate (`computePalmierSummary`). */

@@ -8,11 +8,81 @@
  */
 import { create } from 'zustand'
 import type { DocSnapshot, ExportJobRow, LayoutPreset, PanelId, SplitKey, TimelineClipColorKind, ToolResult } from '@shared/api'
-import type { ProjectFile, Timeline, MediaManifest, Clip, TextStyle, RGBA, TextAnimationPreset } from '@shared/model'
+import type { ProjectFile, Timeline, TimelineViewState, MediaManifest, Clip, TextStyle, RGBA, TextAnimationPreset } from '@shared/model'
 import { clipEnd } from '@shared/model'
 import { t } from './i18n'
+import {
+  DEFAULT_VIEW_ZOOM,
+  restoreViewState,
+  stashViewState,
+  type LiveViewState
+} from './viewstate'
 
 export type { PanelId }
+
+// ---------------------------------------------------------------------------
+// per-timeline view state sync (UI-only; `timeline:viewState` in main)
+// ---------------------------------------------------------------------------
+
+let viewStateTimer: ReturnType<typeof setTimeout> | null = null
+let lastViewStatePush = 0
+const VIEW_STATE_SYNC_MS = 250
+
+/**
+ * Push one timeline's view state to main. This is a UI-only channel like
+ * `timeline:tabs`: it writes `ProjectFile.viewStates` so the saved project and the MCP
+ * tools that read `store.viewState(...).playheadFrame` (add-at-playhead, `add_text`)
+ * agree with the window, without creating an undo entry or a document change.
+ */
+function pushViewState(timelineId: string, state: LiveViewState): Promise<void> {
+  lastViewStatePush = Date.now()
+  // A dev renderer can outrun a stale preload during an HMR cycle; view state is an
+  // enhancement, so a missing bridge must never take down scrubbing or tool calls.
+  if (typeof window.palmier?.viewStateSet !== 'function') return Promise.resolve()
+  return window.palmier.viewStateSet({
+    timelineId,
+    playheadFrame: state.playheadFrame,
+    zoom: state.zoom,
+    scrollX: state.scrollX
+  })
+}
+
+function activeViewState(): { id: string; state: LiveViewState } | null {
+  const s = useStore.getState()
+  if (!s.activeTimelineId) return null
+  return {
+    id: s.activeTimelineId,
+    state: stashViewState(s.playhead, s.zoom, s.scrollX)
+  }
+}
+
+function pushActiveViewState(): void {
+  const live = activeViewState()
+  if (live) void pushViewState(live.id, live.state)
+}
+
+/**
+ * Leading + trailing throttle: scrubbing and playback send at most one update per
+ * `VIEW_STATE_SYNC_MS`, and the last value always lands even while the playhead runs.
+ */
+function scheduleViewStateSync(): void {
+  if (viewStateTimer) return
+  const wait = VIEW_STATE_SYNC_MS - (Date.now() - lastViewStatePush)
+  if (wait <= 0) {
+    pushActiveViewState()
+    return
+  }
+  viewStateTimer = setTimeout(() => {
+    viewStateTimer = null
+    pushActiveViewState()
+  }, wait)
+}
+
+function cancelViewStateSync(): void {
+  if (!viewStateTimer) return
+  clearTimeout(viewStateTimer)
+  viewStateTimer = null
+}
 
 /** Panes of the Settings dialog (`SettingsDialog.TABS`) — `SettingsWindowController.show(tab:)`. */
 export type SettingsTabId = 'account' | 'general' | 'appearance' | 'models' | 'agent' | 'skills' | 'storage'
@@ -95,6 +165,13 @@ export interface AppState {
   /** pixels per frame */
   zoom: number
   scrollX: number
+  /**
+   * Stashes for the timelines that are not active — `EditorViewModel.liveViewStates`.
+   * The active timeline's live values are `playhead` / `zoom` / `scrollX` above; a switch
+   * stashes those here and restores the target (`stashActiveViewState` /
+   * `restoreActiveViewState`). Seeded from `ProjectFile.viewStates` at open.
+   */
+  viewStates: Record<string, TimelineViewState>
   muted: boolean
   busy: number
   toast: Toast | null
@@ -468,8 +545,9 @@ export const useStore = create<AppState>((set, get) => ({
   selection: [],
   playhead: 0,
   playing: false,
-  zoom: 4,
+  zoom: DEFAULT_VIEW_ZOOM,
   scrollX: 0,
+  viewStates: {},
   muted: false,
   busy: 0,
   toast: null,
@@ -515,9 +593,19 @@ export const useStore = create<AppState>((set, get) => ({
 
   async init() {
     const snap = await window.palmier.getDoc()
+    const activeId = snap.doc.activeTimelineId ?? snap.doc.timelines[0]?.id ?? null
+    // `applyProjectFile` seeds `liveViewStates` from the file and then restores the
+    // active timeline, so a reopen lands on the playhead and scale the user left.
+    const viewStates: Record<string, TimelineViewState> = { ...(snap.doc.viewStates ?? {}) }
+    const activeTimeline = snap.doc.timelines.find((t) => t.id === activeId) ?? null
+    const restored = restoreViewState(viewStates[activeId ?? ''], timelineFrames(activeTimeline))
     set({
       snapshot: snap,
-      activeTimelineId: snap.doc.activeTimelineId ?? snap.doc.timelines[0]?.id ?? null
+      activeTimelineId: activeId,
+      viewStates,
+      playhead: restored.playheadFrame,
+      zoom: restored.zoom,
+      scrollX: restored.scrollX
     })
     // The toggle is a preference, not document state — one read at boot, then the
     // toggle writes it back through `settingsSet`. The workspace reads the same way:
@@ -541,6 +629,41 @@ export const useStore = create<AppState>((set, get) => ({
       const timeline = next.doc.timelines.find((t) => t.id === preferred)
         ?? next.doc.timelines[0]
         ?? null
+
+      // Timeline switches stash the outgoing view state and restore the incoming one
+      // (`stashActiveViewState` / `restoreActiveViewState`); opening another project
+      // reseeds the whole map from `ProjectFile.viewStates`.
+      let viewStates = state.viewStates
+      let playhead = state.playhead
+      let zoom = state.zoom
+      let scrollX = state.scrollX
+      const projectChanged = next.projectPath !== state.snapshot?.projectPath
+      if (projectChanged) {
+        viewStates = { ...(next.doc.viewStates ?? {}) }
+      } else {
+        // Main may know a state for a timeline this window has never visited; take
+        // those entries without overwriting a fresher local stash.
+        for (const [id, vs] of Object.entries(next.doc.viewStates ?? {})) {
+          if (!(id in viewStates)) viewStates = { ...viewStates, [id]: vs }
+        }
+      }
+      if (timeline && (projectChanged || timeline.id !== state.activeTimelineId)) {
+        if (timeline.id !== state.activeTimelineId) {
+          // The pending push belongs to the outgoing timeline; land it now, before the
+          // active id moves, so it cannot be written against the new one.
+          cancelViewStateSync()
+          if (state.activeTimelineId) {
+            const stash = stashViewState(state.playhead, state.zoom, state.scrollX)
+            viewStates = { ...viewStates, [state.activeTimelineId]: stash }
+            pushViewState(state.activeTimelineId, stash)
+          }
+        }
+        const restored = restoreViewState(viewStates[timeline.id], timelineFrames(timeline))
+        playhead = restored.playheadFrame
+        zoom = restored.zoom
+        scrollX = restored.scrollX
+      }
+
       // Drop selections whose clips no longer exist.
       const live = new Set<string>()
       for (const t of next.doc.timelines) for (const tr of t.tracks) for (const c of tr.clips) live.add(c.id)
@@ -557,7 +680,6 @@ export const useStore = create<AppState>((set, get) => ({
 
       const range = next.highlightRange
       const rangeSig = range ? `${range.startFrame}:${range.endFrame}` : ''
-      let playhead = state.playhead
       if (range && rangeSig && rangeSig !== lastRangeSig) {
         lastRangeSig = rangeSig
         playhead = range.startFrame
@@ -599,6 +721,9 @@ export const useStore = create<AppState>((set, get) => ({
         markerSel,
         markerEditorId,
         playhead,
+        zoom,
+        scrollX,
+        viewStates,
         previewTabs,
         previewTabHistory,
         previewTabHistoryIndex,
@@ -616,6 +741,11 @@ export const useStore = create<AppState>((set, get) => ({
   async run(name, args = {}) {
     set((s) => ({ busy: s.busy + 1 }))
     try {
+      // Tools that place at the playhead (`add_text`, `add_clips` defaults) read main's
+      // `viewState`; land the window's live value before the tool runs so a seek and an
+      // immediate edit can't disagree for one debounce window.
+      const live = activeViewState()
+      if (live) await pushViewState(live.id, live.state)
       const result = await window.palmier.invokeTool(name, args)
       if (result.isError) {
         get().notify(`${name}: ${result.text}`, true)
@@ -646,19 +776,24 @@ export const useStore = create<AppState>((set, get) => ({
 
   setPlayhead(frame) {
     set({ playhead: Math.max(0, frame) })
+    scheduleViewStateSync()
   },
 
   setPlaying(p) {
     set({ playing: p })
+    // Playback's trailing update lands on pause even if the last tick was just sent.
+    if (!p) scheduleViewStateSync()
   },
 
   setZoom(z) {
-    // `ToolbarView.setZoomScale` — clamp to [minZoomScale, Zoom.max].
+    // `ToolbarView.setZoomScale` - clamp to [minZoomScale, Zoom.max].
     set({ zoom: Math.min(40, Math.max(minZoomScale(get()), z)) })
+    scheduleViewStateSync()
   },
 
   setScrollX(x) {
     set({ scrollX: Math.max(0, x) })
+    scheduleViewStateSync()
   },
 
   setMuted(v) {
@@ -894,8 +1029,29 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   setActiveTimeline(id) {
+    const s = get()
+    if (!id || id === s.activeTimelineId) return
+    // `activateTimeline` stashes the outgoing state before the switch and restores the
+    // incoming one; a pending debounce must not land against the new timeline.
+    cancelViewStateSync()
+    const viewStates = { ...s.viewStates }
+    if (s.activeTimelineId) {
+      const stash = stashViewState(s.playhead, s.zoom, s.scrollX)
+      viewStates[s.activeTimelineId] = stash
+      pushViewState(s.activeTimelineId, stash)
+    }
+    const timeline = s.snapshot?.doc.timelines.find((t) => t.id === id) ?? null
+    const restored = restoreViewState(viewStates[id], timelineFrames(timeline))
     // `TimelineKeyframeLaneState.update` resets when `timelineId` changes.
-    set({ activeTimelineId: id, selection: [], playhead: 0, keyframeLanes: [] })
+    set({
+      activeTimelineId: id,
+      selection: [],
+      playhead: restored.playheadFrame,
+      zoom: restored.zoom,
+      scrollX: restored.scrollX,
+      viewStates,
+      keyframeLanes: []
+    })
   },
 
   notify(text, error = false, action) {

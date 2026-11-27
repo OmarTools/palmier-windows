@@ -337,7 +337,8 @@ export class EditorStore extends EventEmitter {
 
   viewState(timelineId: string): TimelineViewState {
     this.doc.viewStates ??= {}
-    this.doc.viewStates[timelineId] ??= { playheadFrame: 0, zoom: 8, scrollX: 0 }
+    // `TimelineViewState()` — `Defaults.pixelsPerFrame`, not the toolbar's old default.
+    this.doc.viewStates[timelineId] ??= { playheadFrame: 0, zoom: 4, scrollX: 0 }
     return this.doc.viewStates[timelineId]
   }
 
@@ -347,6 +348,29 @@ export class EditorStore extends EventEmitter {
     vs.playheadFrame = Math.max(0, Math.min(frame, ops.timelineEnd(tl)))
     this.revision++
     this.emit('change', this.snapshot())
+  }
+
+  /**
+   * Live per-timeline view state from the editor window (`timeline:viewState`).
+   *
+   * UI-only like `timeline:tabs`: it writes `ProjectFile.viewStates` so the saved
+   * project and the MCP reads that consult `viewState(...).playheadFrame` agree with
+   * the window, but it is neither an undo entry nor a document change — the renderer
+   * owns the live copy and this must not echo back as `doc:changed`.
+   */
+  setViewState(timelineId: string, state: Partial<TimelineViewState>): void {
+    const tl = this.timelineById(timelineId)
+    if (!tl) return
+    const vs = this.viewState(timelineId)
+    if (state.playheadFrame !== undefined && Number.isFinite(state.playheadFrame)) {
+      vs.playheadFrame = Math.max(0, Math.min(Math.round(state.playheadFrame), ops.timelineEnd(tl)))
+    }
+    if (state.zoom !== undefined && Number.isFinite(state.zoom)) {
+      vs.zoom = Math.max(0.05, Math.min(40, state.zoom))
+    }
+    if (state.scrollX !== undefined && Number.isFinite(state.scrollX)) {
+      vs.scrollX = Math.max(0, state.scrollX)
+    }
   }
 }
 

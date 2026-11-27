@@ -80,6 +80,7 @@ const api: PalmierApi = {
   pasteClips: (payload) => ipcRenderer.invoke('timeline:pasteClips', payload),
   setTrackHeight: (payload) => ipcRenderer.invoke('timeline:setTrackHeight', payload),
   timelineTabs: (payload) => ipcRenderer.invoke('timeline:tabs', payload),
+  viewStateSet: (payload) => ipcRenderer.invoke('timeline:viewState', payload),
   clearFinishedExports: (jobId) => ipcRenderer.invoke('exports:clear', jobId ?? null),
   exportSummary: () => ipcRenderer.invoke('export:summary'),
   listExports: () => ipcRenderer.invoke('exports:list'),

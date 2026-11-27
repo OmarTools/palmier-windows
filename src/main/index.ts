@@ -4078,6 +4078,21 @@ function registerIpc(): void {
     }
   })
 
+  // Per-timeline view state (playhead / zoom / horizontal scroll) — UI-only like
+  // `timeline:tabs`: it rides its own channel and writes no undo step. Main keeps the
+  // persisted copy so MCP reads (`activeFrameOf`) and the saved `viewStates` agree
+  // with the editor window.
+  ipcMain.handle('timeline:viewState', (_e, payload: {
+    timelineId?: string
+    playheadFrame?: number
+    zoom?: number
+    scrollX?: number
+  }) => {
+    const timelineId = String(payload?.timelineId ?? '')
+    if (!timelineId) return
+    store.setViewState(timelineId, payload)
+  })
+
   // ---- settings + in-app Agent (the port of AgentPane.swift / AgentService.swift)
 
   // The preload's one sync IPC (`i18n:lang`) — it runs before the bundle evaluates,

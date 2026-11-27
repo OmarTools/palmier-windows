@@ -363,8 +363,11 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
   overlay described in *Preview surface*; a successful generate flips the switch off and
   one undo removes every cue. Deviations inside it: the font menu lists the curated set of
   families Windows actually ships (no bundled fonts, so no **Featured** section), number
-  fields commit by typing rather than click-and-drag scrub, `fitToContent`'s refit has no
-  trigger yet, and subtitle import is not ported; the **Media** section's tile grid,
+  fields commit by typing rather than click-and-drag scrub, and `fitToContent`'s refit has
+  no trigger here exactly as it has none in `CaptionTab` (the tab's local style never reads
+  the flag; `update_text` refits the box itself). Subtitle import is supported: a dropped
+  `.srt`/`.vtt` (or its media tile) becomes a subtitle asset and its cues land through
+  `add_captions`'s `subtitleMediaRef`; the **Media** section's tile grid,
   folder browse, menus and Create
   Matte are covered
   below, and the **Index** section is the port of `IndexTab` — Transcript and
@@ -544,8 +547,8 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
   `organize_media`. Tiles sort between folders and assets, join the selection (a
   `data-timeline` cell the marquee and Shift ranges walk), follow the search's name filter,
   and count in the context row, the folder badges and the footer. **Double-click opens**
-  (`set_active_timeline`, then the tab bar's switch: pause, activate, playhead and selection
-  to zero). The context menu is the original's **Open / Rename / Duplicate / ─ / Delete**,
+  (`set_active_timeline`, then the tab bar's switch: pause, activate, drop the selection and
+  restore that timeline's saved playhead/zoom/scroll). The context menu is the original's **Open / Rename / Duplicate / ─ / Delete**,
   Delete disabled while this is the only timeline — Rename is `organize_media` by bare id,
   Duplicate is `create_timeline {from}` and Delete is `organize_media {deletes}`, both
   undoable (the tool refuses the last timeline). A tile drags as
@@ -927,7 +930,9 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
     with the frame under the cursor anchored (`scrollLeft = head + frame * newZoom - x`) and
     the scale clamped by `minZoomScale`/`Zoom.max`. AppKit hands `scrollWheel` ~10 points a
     notch and Chromium ~100 px, so the delta is divided by 10 first: same curve, same ≈1.49×
-    per notch, same direction (wheel up and pinch out both zoom in).
+    per notch, same direction (wheel up and pinch out both zoom in). The listener re-attaches
+    when the timeline arrives (the first render has no lanes yet), so a cold boot gets the
+    gesture without needing a track-header drag.
   - **A trackpad pinch shares that path** — Chromium reports a pinch as `wheel` with `ctrlKey`
     set — so `Zoom.magnifySensitivity` (`1 + magnification * 1.5`) has no DOM event to read
     from and the pinch runs the `exp` curve instead. That is also why **Ctrl+Scroll stays
@@ -1087,8 +1092,12 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
     the active id changes while it is pinned shut, and pauses playback on either — the two
     signals `revealTimelineTabBarIfMultiple` answers to from `set_active_timeline`,
     `create_timeline` and Tab-cycling. Known overshoot: opening a timeline from the media
-    panel re-reveals it too. Known gap: no `restoreActiveViewState` on switch, so a switch
-    starts at frame 0 under this build's single global playhead.
+    panel re-reveals it too. **Switching restores per-timeline view state**
+    (`stashActiveViewState` / `restoreActiveViewState`): the outgoing timeline's playhead,
+    zoom scale and horizontal scroll are stashed and the incoming timeline's are restored
+    (playhead clamped to its end). The live copy rides the UI-only `timeline:viewState`
+    channel into `ProjectFile.viewStates`, so a save, a reopen and the MCP's
+    add-at-playhead reads all agree; the tool surface stays at 50.
   - **`Tab`/`Shift+Tab` walk the open tabs** while focus sits inside `.timeline-pane` (the
     pane takes it from a pointer press — this build's stand-in for
     `focusedPanel == .timeline`) and at least two tabs are open; otherwise the browser's
@@ -1162,7 +1171,12 @@ same transparent `rasterizeText` PNG the preview draws — natural text box, cac
 minutes by content/style/canvas — and overlays it through the clip's transform. Fonts,
 wrapping, case, tracking, underline/strike/overline, shadow (including blur), rounded
 background boxes, whole-layer blur, Z rotation and the preview's cosine X/Y tilt therefore
-land in the file exactly as they appear on screen. Drawtext remains only for the cases a single still cannot represent: animation
+land in the file exactly as they appear on screen. **Tilt is the remaining approximation**:
+the original warps the raster through `TextTiltGeometry`/`CIPerspectiveTransform`, while this
+port scales X/Y by the same cosine the preview uses, so a strongly tilted line keeps parallel
+edges instead of converging in perspective. Preview and export agree with each other; a true
+projective warp needs a homography rasterizer on both sides, so it stays a documented
+deviation rather than a half-ported one. Drawtext remains only for the cases a single still cannot represent: animation
 presets (skipped as before, with one aggregated counted warning), `footage`/`inverted`
 fills, and keyframed text (frozen at its clip-start pose, warned). With no editor window
 open the export still renders, falls back to drawtext, and says the exact rasters were

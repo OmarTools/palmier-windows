@@ -221,6 +221,8 @@ export function TimelinePanel(): JSX.Element {
   const timeline = useTimeline()
   const zoom = useStore((s) => s.zoom)
   const playhead = useStore((s) => s.playhead)
+  const activeTimelineId = useStore((s) => s.activeTimelineId)
+  const setScrollX = useStore((s) => s.setScrollX)
   const selection = useStore((s) => s.selection)
   const markerSel = useStore((s) => s.markerSel)
   const markerEditorId = useStore((s) => s.markerEditorId)
@@ -313,6 +315,17 @@ export function TimelinePanel(): JSX.Element {
   }, [headWidth])
 
   /**
+   * `restoreActiveViewState`'s `timelineScrollRestoreX` — after a switch (or on mount)
+   * the lanes land on the refreshed `scrollX`. Only the switch is an effect trigger:
+   * zooming and scrolling write `scrollX` themselves through `onScroll`.
+   */
+  useEffect(() => {
+    const lanes = lanesRef.current
+    if (!lanes) return
+    lanes.scrollLeft = Math.max(0, useStore.getState().scrollX)
+  }, [activeTimelineId])
+
+  /**
    * `TimelineInputController.scrollWheel` / `magnify(with:)` / `applyZoom` — Option+scroll
    * zooms to the cursor, and a trackpad pinch zooms to the cursor too: Chromium reports a
    * pinch as a `wheel` with `ctrlKey` set, so the two chords share one path (Swift's
@@ -352,7 +365,10 @@ export function TimelinePanel(): JSX.Element {
     }
     lanes.addEventListener('wheel', onWheel, { passive: false })
     return () => lanes.removeEventListener('wheel', onWheel)
-  }, [headWidth])
+    // The first render has no timeline (the async `getDoc` snapshot has not landed), so
+    // `.tl-scroll` does not exist yet. Re-run when the timeline arrives and on a switch,
+    // or the wheel listener would attach only after a header-width drag.
+  }, [headWidth, timeline?.id])
   const { frameStep } = useMemo(() => tickStep(zoom, timeline?.fps || 30), [zoom, timeline?.fps])
 
   const nameOf = (clip: Clip): string => {
@@ -1227,6 +1243,9 @@ export function TimelinePanel(): JSX.Element {
         onMouseMove={onMove}
         onMouseUp={onUp}
         onMouseLeave={onLeave}
+        // `timelineScrollOffsetX` — every wheel/scrollbar move updates the per-timeline
+        // stash, which the switch and the saved project file both read.
+        onScroll={(e) => setScrollX(e.currentTarget.scrollLeft)}
         // Tool feedback rides on the container: Razor cuts where you click, Trim slips.
         style={toolMode === 'pointer' ? undefined : { cursor: toolMode === 'razor' ? 'crosshair' : 'ew-resize' }}
       >

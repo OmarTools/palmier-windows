@@ -332,11 +332,9 @@ function setZoomBy(factor: number): void {
 /**
  * `EditorViewModel.activateTimeline(_:)` — one place to switch timelines. Main owns the
  * document side (`set_active_timeline`, which also opens the tab); the renderer does what
- * `clearTimelineScopedState` and the `isPlaying` pause do: stop playback and drop the
- * timeline-scoped selection (and the marker editor) with the playhead at the head.
- *
- * `restoreActiveViewState` is *not* ported — this build keeps one global playhead/zoom for
- * the window instead of one per timeline, so a switch starts at frame 0.
+ * `clearTimelineScopedState`, the `isPlaying` pause and `restoreActiveViewState` do: stop
+ * playback, drop the timeline-scoped selection (and the marker editor), stash the
+ * outgoing playhead/zoom/scroll and restore the target's saved view state.
  */
 export async function activateTimeline(id: string): Promise<void> {
   const s = state()
