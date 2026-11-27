@@ -34,6 +34,7 @@ import { resolveFfmpeg } from '../ffmpeg'
 import { DENOISE_NR } from '../analysis/denoiseBake'
 import { evenSize, storageDir, writePackage } from '../store'
 import { roundedMaskPng } from './edgeMask'
+import { prepareTextLayers, type TextLayerAsset } from './textLayers'
 
 // ---------------------------------------------------------------- types
 
@@ -105,6 +106,13 @@ export interface ExportOptions {
   projectPath?: string
   /** media ids known to carry an audio stream (probed by the queue) */
   audioMediaIds?: ReadonlySet<string>
+  /**
+   * Exact transparent text rasters prepared by the editor renderer, keyed by clip id.
+   * When absent (no editor window, dry-run failure) text clips fall back to drawtext.
+   */
+  textLayers?: ReadonlyMap<string, TextLayerAsset>
+  /** warnings from `prepareTextLayers` (fallback/frozen pose), seeded into the graph */
+  textLayerWarnings?: readonly string[]
 }
 
 export interface TempFile {
@@ -609,6 +617,18 @@ interface LayerGeom {
   ey: number
 }
 
+/**
+ * The preview draws X/Y tilt as a cosine scale about the box centre (`drawPlaced` in
+ * `compositor.ts`; the original's `TextTiltGeometry` perspective is not modelled).
+ * Folding the same cosine into the box geometry makes the FFmpeg layer land at the
+ * preview's size and position for static tilts.
+ */
+function tiltedTransform(t: Transform): Transform {
+  if (!t.rotationX && !t.rotationY) return t
+  const cos = (deg: number): number => Math.max(0.02, Math.cos((deg * Math.PI) / 180))
+  return { ...t, width: t.width * cos(t.rotationY), height: t.height * cos(t.rotationX) }
+}
+
 function layerGeom(t: Transform, ctx: GraphCtx, expand: boolean): LayerGeom {
   const w = Math.max(2, Math.round(t.width * ctx.width))
   const h = Math.max(2, Math.round(t.height * ctx.height))
@@ -777,6 +797,9 @@ function buildDrawtext(clip: Clip, ctx: GraphCtx, fps: number, enableFromSec?: n
     ctx.animatedText.set(preset, (ctx.animatedText.get(preset) ?? 0) + 1)
   }
   if (t.rotation !== 0) ctx.warnings.push('text rotation is not supported by the FFmpeg exporter (skipped)')
+  if (t.rotationX !== 0 || t.rotationY !== 0) {
+    ctx.warnings.push('text X/Y tilt is not supported by the FFmpeg drawtext fallback (skipped)')
+  }
   // CJK/Thai/Indic/Hangul run past the resolved Windows font files (verified: tofu
   // boxes), and drawtext has no per-glyph font fallback to save them.
   if (TOFU_SCRIPTS.test(text)) {
@@ -1123,6 +1146,14 @@ export async function planExport(req: ExportRequest): Promise<ExportPlan | null>
   const includeAudio = req.includeAudio !== false
   if (!includeVideo && !includeAudio) return null
   const options: ExportOptions = { ...req, includeVideo, includeAudio, audioMediaIds: await probeAudioIds(req) }
+  if (includeVideo) {
+    // The renderer owns text shaping; pre-render its transparent rasters now so the
+    // preflight warnings describe the real export path. `buildFilterGraph` only
+    // records the image inputs — a dry run never writes them to disk.
+    const text = await prepareTextLayers(timeline)
+    options.textLayers = text.layers
+    options.textLayerWarnings = text.warnings
+  }
   const graph = buildFilterGraph(timeline, req.manifest, options)
   const fps = req.fps && req.fps > 0 ? req.fps : timeline.fps
   return {
@@ -1160,7 +1191,7 @@ export function buildFilterGraph(
     fps,
     width,
     height,
-    warnings: [],
+    warnings: [...(options.textLayerWarnings ?? [])],
     tempFiles: [],
     animatedText: new Map(),
     mediaInputs: new Map(),
@@ -1347,9 +1378,61 @@ export function buildFilterGraph(
         }
       }
 
-      // --- text clips: drawtext applied at their z-order position
+      // --- text clips: exact raster overlay when the renderer supplied one,
+      // falling back to drawtext when it could not (no window, animated preset,
+      // footage/inverted fill).
       if (isTextClip(clip)) {
         resolveXfade(Number.POSITIVE_INFINITY)
+        const exact = options.textLayers?.get(clip.id)
+        if (exact) {
+          const t = clip.transform
+          const rotating = t.rotation !== 0
+          const g = layerGeom(tiltedTransform(t), ctx, rotating)
+          const startSec = round(Math.max(0, xfade ? winStartSec : clip.startFrame / fps), 6)
+          const durSec = Math.max(1 / fps, round(clipEndFrame(clip) / fps - startSec, 6))
+          const inputIdx = ctx.inputPaths.length
+          ctx.inputPaths.push(exact.path)
+          ctx.tempFiles.push({ path: exact.path, content: exact.buffer })
+          args.push('-loop', '1', '-framerate', n(fps), '-i', exact.path)
+
+          // The PNG is the natural text box (`rasterizeText`); scale it into the
+          // clip's transform rect exactly as `drawTextClip` does in the preview.
+          // `trim` bounds the looped still to its visible window so the overlay
+          // cannot linger after the clip ends.
+          const chain: string[] = [
+            `[${inputIdx}:v]fps=${n(fps)}`,
+            `trim=duration=${n(durSec)}`,
+            `setpts=PTS-STARTPTS+${n(startSec)}/TB`,
+            `scale=${g.w}:${g.h}:flags=bicubic`,
+          ]
+          if (t.flipHorizontal) chain.push('hflip')
+          if (t.flipVertical) chain.push('vflip')
+          chain.push('format=rgba', 'setsar=1')
+          if (rotating) {
+            chain.push(`rotate=${n(round((t.rotation * Math.PI) / 180, 6))}:c=none:ow=${g.rw}:oh=${g.rh}`)
+          }
+          if (clip.opacity < 1) chain.push(`colorchannelmixer=aa=${n(clamp01(clip.opacity))}`)
+          if (xfade) {
+            const seg = xfadeTail(xfade, fps)
+            if (seg) chain.push(seg.slice(1))
+          }
+          chain.push(...clipFadeTail(clip, startSec, fps))
+
+          if (clip.blendMode && clip.blendMode !== 'normal') {
+            ctx.warnings.push(
+              `text clip "${clip.id}" blend mode "${clip.blendMode}" is not supported by the FFmpeg exporter (approximated with normal)`,
+            )
+          }
+          const label = `[txl${seq}]`
+          const out = `[acc${seq}]`
+          vseg.push(`${chain.join(',')}${label}`)
+          vseg.push(
+            `${acc}${label}overlay=x=${g.x0 - g.ex}:y=${g.y0 - g.ey}:eof_action=pass${out}`,
+          )
+          acc = out
+          seq++
+          continue
+        }
         const dt = buildDrawtext(clip, ctx, fps, xfade ? winStartSec : undefined)
         if (dt) {
           if (xfade) {
@@ -1401,7 +1484,7 @@ export function buildFilterGraph(
 
       const t = clip.transform
       const rotating = t.rotation !== 0
-      const g = layerGeom(t, ctx, rotating)
+      const g = layerGeom(tiltedTransform(t), ctx, rotating)
       const lay = `[lay${seq}]`
       const out = `[acc${seq}]`
 
@@ -2047,6 +2130,11 @@ export class ExportQueue {
         includeAudio,
         audioMediaIds: await probeAudioIds(req),
       }
+      if (includeVideo) {
+        const text = await prepareTextLayers(timeline)
+        options.textLayers = text.layers
+        options.textLayerWarnings = text.warnings
+      }
       const graph = buildFilterGraph(timeline, req.manifest, options)
       job.warnings = [...graph.warnings]
       for (const tf of graph.tempFiles) {
@@ -2157,7 +2245,10 @@ export class ExportQueue {
       })
       child.stderr.on('data', (d: Buffer) => {
         stderrBuf += d.toString('utf8')
-        if (stderrBuf.length > 20000) stderrBuf = stderrBuf.slice(-20000)
+        // Keep a generous tail: the failing filter/line is usually the last thing
+        // ffmpeg prints, but a 600-char slice regularly cut it down to "Conversion
+        // failed!" and hid the actual cause. 120k covers a full multi-line error block.
+        if (stderrBuf.length > 120_000) stderrBuf = stderrBuf.slice(-120_000)
         if (job.status === 'preparing' || job.status === 'waiting' || job.status === 'queued') {
           job.status = 'exporting'
           this.emit(entry)
@@ -2170,7 +2261,7 @@ export class ExportQueue {
         if (code === 0) return done(() => resolve())
         done(() => {
           job.status = 'failed'
-          job.error = `ffmpeg exited with code ${code}: ${tail(stderrBuf, 600)}`
+          job.error = `ffmpeg exited with code ${code}: ${tail(stderrBuf, 12_000)}`
           this.emit(entry)
           reject(new Error(job.error))
         })

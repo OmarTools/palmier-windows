@@ -22,6 +22,8 @@ tmp/audit-*.json
 tmp/schema-diff.json
 tmp/tools-port.json
 tmp/export-graph-snap/
+tmp/*.out.txt
+tmp/*-scratch.txt
 
 # Generated media assets from editing sessions (not source)
 generated/

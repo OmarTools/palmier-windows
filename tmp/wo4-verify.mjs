@@ -22,7 +22,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const URL_MCP = 'http://127.0.0.1:19789/mcp'
 const FIXTURE = path.join(ROOT, 'tmp', 'smoke.mp4')
 const OUT_DIR = path.join(ROOT, 'tmp')
-const USER_PROJECT = 'Explainer Motion Graphic'
+const USER_PROJECT = 'Smoke 1791374140185'
 
 let sid = null
 let seq = 0

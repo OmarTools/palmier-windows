@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import path from 'node:path'
-import { Clip, Effect, MediaManifest, Timeline, makeClip, makeTimeline, makeTrack } from '@shared/model'
+import { Clip, Effect, MediaManifest, Timeline, defaultTextStyle, makeClip, makeTimeline, makeTrack } from '@shared/model'
 import { buildFilterGraph } from './exporter'
 
 const MEDIA = 'm1'
@@ -325,4 +325,90 @@ describe('rounded / soft clip edges in the export graph', () => {
 function defaultTransformForTest(): Clip['transform'] {
   return makeClip({ id: 'x', mediaRef: MEDIA, startFrame: 0, durationFrames: 1 }).transform
 }
+
+describe('exact text layers', () => {
+  function textGraph(
+    options: Parameters<typeof buildFilterGraph>[2] = {},
+    tilt: { rotationX?: number; rotationY?: number } = {},
+  ) {
+    const style = {
+      ...defaultTextStyle(),
+      shadow: { ...defaultTextStyle().shadow, enabled: true, blur: 6 },
+      tracking: 2,
+      isUnderlined: true,
+      background: { ...defaultTextStyle().background, enabled: true, paddingX: 12 },
+    }
+    const clip = makeClip({
+      id: 'txt1',
+      mediaRef: 'text',
+      startFrame: 30,
+      durationFrames: 60,
+      mediaType: 'text',
+      textContent: 'Hello layer',
+      textStyle: style,
+      transform: {
+        ...defaultTransformForTest(),
+        centerX: 0.5,
+        centerY: 0.5,
+        width: 0.5,
+        height: 0.25,
+        rotation: 12,
+        rotationX: tilt.rotationX ?? 0,
+        rotationY: tilt.rotationY ?? 0,
+      },
+    })
+    const timeline = makeTimeline({
+      id: 'tl',
+      width: 640,
+      height: 360,
+      tracks: [makeTrack({ id: 'tt', type: 'text', clips: [clip] })],
+    })
+    return buildFilterGraph(timeline, { version: 2, folders: [], entries: [] }, options)
+  }
+
+  it('overlays the renderer raster instead of drawtext, with fades and the clip window', () => {
+    const asset = { path: 'C:/tmp/text-layer-abc.png', width: 420, height: 140, buffer: Buffer.from('png') }
+    const res = textGraph({ textLayers: new Map([['txt1', asset]]) })
+    expect(res.tempFiles).toContainEqual({ path: asset.path, content: asset.buffer })
+    expect(res.args.join(' ')).toContain('-loop 1 -framerate 30 -i C:/tmp/text-layer-abc.png')
+    expect(res.filterGraph).toContain('trim=duration=2')
+    expect(res.filterGraph).toContain('setpts=PTS-STARTPTS+1/TB')
+    expect(res.filterGraph).toContain('scale=320:90:flags=bicubic')
+    expect(res.filterGraph).toContain('rotate=')
+    expect(res.filterGraph).toContain('overlay=x=')
+    expect(res.filterGraph).not.toContain('drawtext')
+    // The exact path must not carry drawtext's per-feature apology list.
+    expect(res.warnings.join('\n')).not.toContain('shadow blur')
+    expect(res.warnings.join('\n')).not.toContain('tracking')
+    expect(res.warnings.join('\n')).not.toContain('underline')
+    expect(res.warnings.join('\n')).not.toContain('background')
+  })
+
+  it('falls back to drawtext when no renderer raster was supplied', () => {
+    const res = textGraph()
+    expect(res.filterGraph).toContain('drawtext')
+    expect(res.warnings.join('\n')).toContain('shadow blur')
+    expect(res.warnings.join('\n')).toContain('tracking')
+    expect(res.warnings.join('\n')).toContain('underline')
+  })
+
+  it('seeds prepareTextLayers warnings into the graph', () => {
+    const res = textGraph({ textLayerWarnings: ['text clip "txt1": exact raster unavailable'] })
+    expect(res.warnings).toContain('text clip "txt1": exact raster unavailable')
+  })
+
+  it('folds X/Y tilt into the layer box like the preview cosine', () => {
+    const asset = { path: 'C:/tmp/text-layer-tilt.png', width: 420, height: 140, buffer: Buffer.from('png') }
+    const res = textGraph({ textLayers: new Map([['txt1', asset]]) }, { rotationX: 60 })
+    // height 0.25 * 360 = 90; cos(60°) = 0.5 -> 45. Width keeps cos(0) = 1.
+    expect(res.filterGraph).toContain('scale=320:45:flags=bicubic')
+    expect(res.warnings.join('\n')).not.toContain('tilt')
+  })
+
+  it('warns that the drawtext fallback cannot tilt', () => {
+    const res = textGraph({}, { rotationY: 30 })
+    expect(res.filterGraph).toContain('drawtext')
+    expect(res.warnings.join('\n')).toContain('X/Y tilt')
+  })
+})
 

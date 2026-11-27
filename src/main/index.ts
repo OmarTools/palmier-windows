@@ -19,7 +19,7 @@ import {
 } from './mcp/impl/project'
 import { getExportQueue, sheetRows } from './export/exporter'
 import { notifyExportFinished } from './notifications'
-import { broadcastDocChange, handleFrameResult } from './framebridge'
+import { broadcastDocChange, handleFrameResult, handleTextLayerResult, markRendererReady } from './framebridge'
 import { mediaUrlFor, registerMediaProtocol, registerMediaSchemes } from './mediaprotocol'
 import { runFfmpeg } from './ffmpeg'
 import { thumbnails } from './thumbnails'
@@ -3768,6 +3768,14 @@ function registerIpc(): void {
 
   ipcMain.on('frame:result', (_event, payload: { requestId: string; dataUrl?: string; error?: string }) => {
     handleFrameResult(payload ?? { requestId: '' })
+  })
+
+  ipcMain.on('renderer:ready', (event) => {
+    markRendererReady(event.sender.id)
+  })
+
+  ipcMain.on('textLayer:result', (_event, payload) => {
+    handleTextLayerResult(payload ?? { requestId: '' })
   })
 
   ipcMain.handle('dialog:openFiles', async (_e, options: DialogOptions) => {

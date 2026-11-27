@@ -4,7 +4,7 @@
  * (the same entry point MCP exposes) and the frame round-trip.
  */
 import { contextBridge, ipcRenderer, webUtils, IpcRendererEvent } from 'electron'
-import type { DocSnapshot, ExportJobRow, FrameRequest, PalmierApi, ToolResult } from '@shared/api'
+import type { DocSnapshot, ExportJobRow, FrameRequest, PalmierApi, TextLayerRequest, ToolResult } from '@shared/api'
 import { isLanguageId } from '@shared/languages'
 import type { LanguageId } from '@shared/languages'
 
@@ -41,6 +41,16 @@ const api: PalmierApi = {
   },
 
   sendFrameResult: (payload) => ipcRenderer.send('frame:result', payload),
+
+  rendererReady: () => ipcRenderer.send('renderer:ready'),
+
+  onRenderTextLayer: (cb): (() => void) => {
+    const handler = (_e: IpcRendererEvent, request: TextLayerRequest) => cb(request)
+    ipcRenderer.on('render:textLayer', handler)
+    return () => ipcRenderer.removeListener('render:textLayer', handler)
+  },
+
+  sendTextLayerResult: (payload) => ipcRenderer.send('textLayer:result', payload),
 
   openFiles: (options) => ipcRenderer.invoke('dialog:openFiles', options ?? {}),
   openDirectory: (options) => ipcRenderer.invoke('dialog:openDirectory', options ?? {}),

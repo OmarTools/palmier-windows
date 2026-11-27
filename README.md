@@ -205,8 +205,9 @@ OpenAI-compatible server — no network, no key — asserting all 50 tool schema
 | `node tmp/i18n-flip.mjs` | **language flip**: picking Arabic leaves the native menu untouched (restart parity), `reloadWindows()` then rebuilds the menu in Arabic, editor ≥ 30 + Home ≥ 3 Arabic strings (`tmp/ui-84-i18n-ar-editor.png`, `tmp/ui-85-i18n-ar-home.png`), restore → English everywhere + `settings.json` byte-restored — 8 checks |
 | `node tmp/wrap-numfield-e2e.mjs` | **caption wrap + number fields**: the Arial Black sample line keeps its ink inside the frame — ink bbox 831 × 160 at (126, 1640) in 1080 × 1920, margins both sides, two lines, where the Helvetica-only estimate once measured the 967 px line as fitting (real ink 1235 px) — the Width field edits the bare number with `%` as a sibling `.ts-sfx` adornment (real keystrokes never grow a `9%%99%`), and ▲▼ steppers step 1 unit on all 7 numeric style rows — 11 checks (`tmp/ui-88-nf-fields.png`, `tmp/ui-89-cap-wrap.png`) |
 | `node tmp/anim-e2e.mjs` | **caption animation presets**: all 16 presets (the original's 8 + 8 port additions) — static-vs-settled parity is pixel-exact (raster diff 1.000) for center/left/right alignment at widthScale 1.5 and 0.8, each new preset's `PRESET_FIT` envelope grows, bounds and contains its motion (zoom/rotate/ripple/word travel), the gallery renders 16 cells in order, Word Pop commits `wordPop`, Word Wave animates live across frames, cleanup leaves config null and the preview switch on (`tmp/ui-90-anim-words.png`) |
-| `node tmp/export-wrap-e2e.mjs` | **exporter real font metrics**: mutates the smoke caption to a wrapping Arial Black block, exports H.264, snapshots the real ffmpeg filter graph mid-job (`PALMIER_FFMPEG_GRAPH=1`) and matches the per-line drawtext `textfile=` payloads against the preview's wrap — same words, all 4 lines, exact — then restores the clip; also proves the live main accepts a port-only preset (`update_text` → `animation: wordPop` against the 16-value MCP enum, `node tmp/mcp-enum-check.mjs`) |
-| `node tmp/wo4-verify.mjs` | **Phase-1 blockers battery** (own scratch project, restored + removed at the end): `capture_frame`/`inspect_timeline` answer in milliseconds (framebridge broadcasts to every window — Home no longer eats frame requests), `inspect_timeline depth:"full"` returns the complete serialized timeline, `resources/read palmier://tools` carries all 50 tool schemas, auto-created tracks land behind existing visuals with the index echoed, `dryRun` plans a 40-cue project with `graphChars=45427` (> the old 32k `CreateProcess` limit) plus the counted animation/rounded-edges warnings, `wait:true` renders it end-to-end (no `ENAMETOOLONG`), and `range:{30,90}` exports exactly 2 s — 27 checks |
+| `node tmp/export-wrap-e2e.mjs` | **exporter real font metrics (drawtext fallback)**: with a port-only preset (`wordPop`) forcing the fallback, mutates the smoke caption to a wrapping Arial Black block, exports H.264, snapshots the real ffmpeg filter graph mid-job (`PALMIER_FFMPEG_GRAPH=1`) and matches the per-line drawtext `textfile=` payloads against the preview's wrap — same words, all 4 lines, exact — then restores the clip (`node tmp/mcp-enum-check.mjs` covers the 16-value enum) |
+| `node tmp/text-layer-e2e.mjs` | **exact static-text export**: a 640 × 360 scratch project with one heavily styled static clip (uppercase, tracking, underline, shadow blur, rounded background, 7° rotation) plans with **zero** drawtext approximation warnings, renders `tmp/text-layer.mp4`, and frame 30 matches the live preview capture at **SSIM 0.986 / PSNR 32.1 dB** after scaling the 960 px capture to project size; then proves the fallbacks still warn (animated preset → `TEXT ANIMATION IS NOT EXPORTED`, footage fill → unsupported) — 28 checks |
+| `node tmp/wo4-verify.mjs` | **Phase-1 blockers battery** (own scratch project, restored + removed at the end): `capture_frame`/`inspect_timeline` answer in milliseconds (framebridge broadcasts to every window — Home no longer eats frame requests), `inspect_timeline depth:"full"` returns the complete serialized timeline, `resources/read palmier://tools` carries all 50 tool schemas, auto-created tracks land behind existing visuals with the index echoed, `dryRun` plans a 40-cue project with `graphChars > 45k` (> the old 32k `CreateProcess` limit) plus the counted animation warning and **no** rounded-edge warning, `wait:true` renders it end-to-end (no `ENAMETOOLONG`), and `range:{30,90}` exports exactly 2 s — 27 checks |
 | `node tmp/wo4-ui-preflight.mjs` | **Export sheet pre-flight**: opens the sheet over the live project, verifies the dryRun warnings strip (`.ex-preflight`) lists the same approximations as the MCP plan **above** the Export button, screenshots `tmp/wo4-preflight.png` |
 
 Latest results: all four transitions and all fade cases sit **at the noise baseline**
@@ -1153,19 +1154,23 @@ services rather than failing silently)
   `generate_video` / `generate_image` / `generate_audio` / `upscale_media` throw a
   "no models available" error — no model runtime ships with the port.
 
-**Export approximations** (reported as job `warnings`, never silent): keyframed effects export at
-their clip-start value; some effects map to the nearest FFmpeg filter (Color Wheels → colorbalance,
-Clarity → curves, Glow → split+gblur+blend, Film Grain size, vignette shape, chroma-key spill);
-text tracking/underline/strike/rotation/animation/blur and rounded clip edges are skipped;
-and italic and complex scripts (Arabic) remain approximate — the exporter's font map ships
-regular/bold faces only, and FFmpeg drawtext does not shape through DirectWrite like the
-preview does. Text line-wrapping is no longer one of the approximations: both sides wrap
-from the same measured per-family advance table (`src/shared/fontwidths.ts`), so a
-caption breaks at the same words on screen and in the file (verified line for line by
-`tmp/export-wrap-e2e.mjs`).
-The preview renders everything; only the FFmpeg side approximates. Skips that can affect many
-clips at once are no longer buried one line per cue: text animation and rounded clip edges each
-collapse into **one loud, counted warning** — e.g. *"TEXT ANIMATION IS NOT EXPORTED: 3 text clips
+**Export approximations** (reported as job `warnings`, never silent): keyframed effects and
+keyframed text export at their clip-start value; some effects map to the nearest FFmpeg filter (Color Wheels → colorbalance,
+Clarity → curves, Glow → split+gblur+blend, Film Grain size, vignette shape, chroma-key spill).
+**Static text is no longer an approximation**: the exporter asks the editor renderer for the
+same transparent `rasterizeText` PNG the preview draws — natural text box, cached for five
+minutes by content/style/canvas — and overlays it through the clip's transform. Fonts,
+wrapping, case, tracking, underline/strike/overline, shadow (including blur), rounded
+background boxes, whole-layer blur, Z rotation and the preview's cosine X/Y tilt therefore
+land in the file exactly as they appear on screen. Drawtext remains only for the cases a single still cannot represent: animation
+presets (skipped as before, with one aggregated counted warning), `footage`/`inverted`
+fills, and keyframed text (frozen at its clip-start pose, warned). With no editor window
+open the export still renders, falls back to drawtext, and says the exact rasters were
+unavailable. Rounded/soft clip edges are no longer skipped either — they export through a
+cached SDF alpha mask (`alphamerge`), so the old square-corners warning is gone.
+The preview renders everything; only these fallbacks approximate. Skips that can affect many
+clips at once are no longer buried one line per cue: text animation collapses into
+**one loud, counted warning** — e.g. *"TEXT ANIMATION IS NOT EXPORTED: 3 text clips
 carry animation presets (popIn ×1, slideUp ×1, wordSlide ×1) — they will export as static text."*
 — and the warnings surface three ways so a count is never a dead end:
 1. **Before the render** — the Export sheet runs the plan (`dryRun`) live and lists every
@@ -1399,14 +1404,17 @@ honestly rather than glossed over:
   generated by `node scripts/gen-font-widths.mjs`, which drives *this app's own Chromium*
   over CDP with the exact `measureText` context the renderer draws with; `advanceUnits`
   prefers those numbers and falls back to the Helvetica AFM estimate (bold ×
-  `BOLD_FACTOR`) only for faces outside the table. On the export side each wrapped line
-  becomes its own drawtext positioned inside the clip box (`measureText` wraps at 0.9 of
-  the frame, `borderw`/`shadowx` pad it), so a caption that wraps at a big size stays
-  inside the frame instead of running off both edges — and because exporter and preview
-  now share the same advances it also breaks at the same words:
-  `node tmp/export-wrap-e2e.mjs` snapshots the real filter graph mid-export and matches
-  the per-line drawtext payloads against the preview's wrap, line for line (Arial Black,
-  4 lines, exact).
+  `BOLD_FACTOR`) only for faces outside the table. Static text no longer goes through
+  FFmpeg's font engine at all: the exporter asks the renderer for the very raster the
+  preview draws (natural text box, cached), so the file gets real Chromium shaping instead
+  of an advance-table estimate. Drawtext is the fallback for animated, footage-filled and
+  keyframed text; there each wrapped line is its own drawtext inside the clip box
+  (`measureText` wraps at 0.9 of the frame, `borderw`/`shadowx` pad it), so a caption that
+  wraps at a big size stays inside the frame — and because both sides share the same
+  advances it breaks at the same words: `node tmp/export-wrap-e2e.mjs` snapshots the real
+  filter graph mid-export and matches the per-line payloads against the preview's wrap,
+  line for line (Arial Black, 4 lines, exact), while `node tmp/text-layer-e2e.mjs` proves
+  the static path is pixel-close (SSIM 0.986 / PSNR 32.1 dB against the live preview).
 - *Numeric fields — typing, suffixes, steppers*: every committed number field (`NumField` —
   the caption Style rows, the Inspector's `%`/`°` rows, the Audio tab's seconds fields)
   edits the bare number: the unit suffix is a non-editable `.ts-sfx` adornment, because

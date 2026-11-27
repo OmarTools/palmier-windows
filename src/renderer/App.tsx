@@ -17,11 +17,13 @@ import { useStore } from './store'
 import { runAction } from './actions'
 import { clipboardEmpty } from './clipClipboard'
 import { compositeInto } from './compositor'
+import { rasterizeText } from './text'
 import { TIMELINE_CLIP_COLOR_KINDS } from '@shared/api'
 import type { LayoutPreset, PanelId, SplitKey } from '@shared/api'
 
 function useFrameBridge(): void {
   useEffect(() => {
+    window.palmier.rendererReady()
     const off = window.palmier.onRenderFrame((request) => {
       void (async () => {
         try {
@@ -50,6 +52,48 @@ function useFrameBridge(): void {
           window.palmier.sendFrameResult({ requestId: request.requestId, dataUrl: canvas.toDataURL('image/png') })
         } catch (e) {
           window.palmier.sendFrameResult({ requestId: request.requestId, error: (e as Error)?.message ?? String(e) })
+        }
+      })()
+    })
+    return off
+  }, [])
+}
+
+/**
+ * Text raster bridge — the exporter needs the preview's real font shaping, not
+ * FFmpeg's drawtext approximation. `rasterizeText` is the very function the
+ * compositor calls, so the returned transparent PNG is the text box the preview
+ * draws; main scales it into the clip's transform rect and overlays it.
+ */
+function useTextLayerBridge(): void {
+  useEffect(() => {
+    const off = window.palmier.onRenderTextLayer((request) => {
+      void (async () => {
+        try {
+          const doc = useStore.getState().snapshot?.doc
+          if (!doc) throw new Error('No document is open')
+          const timeline = doc.timelines.find((t) => t.id === request.timelineId) ?? doc.timelines[0]
+          if (!timeline) throw new Error('Timeline not found')
+          const clip = timeline.tracks.flatMap((t) => t.clips).find((c) => c.id === request.clipId)
+          if (!clip) throw new Error(`Clip ${request.clipId} not found`)
+          if (clip.mediaType !== 'text' && clip.mediaType !== 'caption') {
+            throw new Error(`Clip ${request.clipId} is not a text clip`)
+          }
+          const raster = rasterizeText(clip, timeline.width, timeline.height, {
+            relFrame: Math.max(0, Math.round(request.frame) - clip.startFrame)
+          })
+          if (!raster) throw new Error('Text raster is empty')
+          window.palmier.sendTextLayerResult({
+            requestId: request.requestId,
+            dataUrl: raster.canvas.toDataURL('image/png'),
+            width: raster.w,
+            height: raster.h
+          })
+        } catch (e) {
+          window.palmier.sendTextLayerResult({
+            requestId: request.requestId,
+            error: (e as Error)?.message ?? String(e)
+          })
         }
       })()
     })
@@ -621,6 +665,7 @@ function MaximizedBody(props: { panel: PanelId }): JSX.Element {
 
 export function App(): JSX.Element {
   useFrameBridge()
+  useTextLayerBridge()
   useShortcuts()
   useMenu()
   usePanelFocus()

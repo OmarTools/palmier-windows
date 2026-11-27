@@ -46,6 +46,29 @@ export interface FrameRequest {
   clipId?: string
 }
 
+/**
+ * One text raster request for the exporter — the renderer's own `rasterizeText`
+ * output (natural text box, transparent) at a project frame. The export graph scales
+ * the PNG into the clip's transform rect, so the file keeps the preview's real font,
+ * wrapping, tracking, shadow and background instead of approximating them with drawtext.
+ */
+export interface TextLayerRequest {
+  requestId: string
+  timelineId: string
+  clipId: string
+  /** Timeline frame; the renderer subtracts `clip.startFrame` for the raster. */
+  frame: number
+}
+
+export interface TextLayerResult {
+  requestId: string
+  /** Transparent PNG data URL. */
+  dataUrl?: string
+  width?: number
+  height?: number
+  error?: string
+}
+
 export interface AppPaths {
   storageDir: string
   documentsDir: string
@@ -505,6 +528,10 @@ export interface PalmierApi {
   invokeTool(name: string, args: Record<string, unknown>): Promise<ToolResult>
   onRenderFrame(cb: (request: FrameRequest) => void): () => void
   sendFrameResult(payload: { requestId: string; dataUrl?: string; error?: string }): void
+  /** Tells main this window can serve frame/text raster requests (the editor App mounted). */
+  rendererReady(): void
+  onRenderTextLayer(cb: (request: TextLayerRequest) => void): () => void
+  sendTextLayerResult(payload: TextLayerResult): void
   openFiles(options?: Record<string, unknown>): Promise<string[]>
   openDirectory(options?: Record<string, unknown>): Promise<string[]>
   saveFile(options?: Record<string, unknown>): Promise<string | null>
