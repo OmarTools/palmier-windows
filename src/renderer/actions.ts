@@ -405,6 +405,7 @@ function escape(): void {
   s.select([])
   s.setMarkerSel([])
   s.setMarkerEditor(null)
+  s.clearRangeSel()
   if (s.toolMode !== 'pointer') s.setToolMode('pointer')
 }
 

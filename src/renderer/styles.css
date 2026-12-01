@@ -599,6 +599,34 @@ body.divider-dragging .divider.h {
   white-space: nowrap;
 }
 
+/* Flat / Grouped context row - `MediaTab.contextPath`'s view-mode title. */
+.mc-mode {
+  flex: 1;
+  min-width: 0;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A menu section title (`Section(L10n.string("View"))` in the original's Menu). */
+.ctx-label {
+  padding: 5px 10px 3px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+  user-select: none;
+}
+
+/* The filter menu's icon goes accent while a type or the AI flag is on. */
+.btn.icon.media-filter.on {
+  color: var(--accent);
+}
+
 /* The asset grid — `MediaTab.gridDimensions(for:)`: `md` of padding each side and at the
    bottom, `md` gaps, fixed-width tiles that wrap into whole columns. */
 .media-grid {
@@ -1038,6 +1066,115 @@ body.divider-dragging .divider.h {
   flex: 1 0 100%;
 }
 
+/* `groupedGridView` - a vertical stack of folder sections inside the scrolling grid. */
+.media-grid.grouped {
+  display: block;
+}
+
+.mg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 4px;
+}
+
+.mg-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 4px;
+}
+
+/* `groupedSection`'s `isTargeted` fill + border while a drag hovers the section. */
+.mg-section[data-drop] {
+  background: rgba(91, 140, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(91, 140, 255, 0.45);
+}
+
+.mg-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mg-chev {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 9px;
+  line-height: 1;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.mg-chev:hover {
+  background: var(--line-soft);
+}
+
+.mg-title {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 4px;
+  border-radius: 3px;
+  color: var(--fg-dim);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: default;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+button.mg-title {
+  cursor: pointer;
+}
+
+button.mg-title:hover {
+  background: var(--line-soft);
+}
+
+.mg-folder {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  fill: rgba(91, 140, 255, 0.85);
+}
+
+.mg-count {
+  font-size: 9px;
+  color: var(--fg-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-divider {
+  height: 1px;
+  background: var(--line);
+  opacity: 0.6;
+}
+
+.mg-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 10px;
+}
+
+.mg-empty {
+  padding: 6px 4px;
+  font-size: 10px;
+  color: var(--fg-faint);
+}
+
 /* `MediaTab+Search` — the sectioned results view: `momentHeader` title rows (6 px/12 px
    with the container's 10), full-width spoken rows carrying the hit's frame and the 2 px
    accent border, and the centred "No matches for …" note 24 px down. */
@@ -1373,6 +1510,25 @@ button.ms-header.collapsible:hover {
   pointer-events: auto;
   touch-action: none;
   border: 1px solid rgba(255, 255, 255, 0.55);
+}
+
+/* `TransformOverlayView.tiltOverlay`: the projected quad itself is the outline and the
+   move target; handles are placed on its projected corners. */
+.pv-quad {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.pv-quad polygon {
+  fill: rgba(255, 255, 255, 0.001);
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: move;
 }
 
 .pv-handle {
@@ -2115,6 +2271,32 @@ button.ms-header.collapsible:hover {
   height: 26px;
   cursor: pointer;
   background: var(--bg-2);
+}
+
+/* `drawTimelineRangeSelectionRulerFill` / `…Edges` — primary at soft alpha plus accent
+   edges; the lane wash uses the fainter hint alpha. */
+.tl-range-ruler {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+
+.tl-range-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--tc);
+  pointer-events: none;
+}
+
+.tl-range-lanes {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
 }
 
 .tl-tick {

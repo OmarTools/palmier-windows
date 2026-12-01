@@ -32,6 +32,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AnimPair, Clip, Crop, Timeline, Transform } from '@shared/model'
+import { quadContains, textTiltCorners, type TiltQuad } from '@shared/tilt'
 import { useStore, useTimeline } from './store'
 import { CaptionPreviewOverlay } from './CaptionPreview'
 import { cropAt, transformAt } from './compositor'
@@ -437,6 +438,13 @@ function videoHit(clip: Clip, frame: number, p: { x: number; y: number }, vr: Re
   const t = transformAt(clip, frame)
   const r = clipFrameOf(t, vr)
   if (r.w <= 0 || r.h <= 0) return false
+  // Text with X/Y tilt is hit-tested against its projected quad
+  // (`TextTiltGeometry.corners`), exactly like the original; every other clip keeps
+  // the rotation-only test.
+  if (isTextClip(clip) && (t.rotationX !== 0 || t.rotationY !== 0)) {
+    const pivot = { x: r.x + r.w / 2, y: r.y + r.h / 2 }
+    return quadContains(textTiltCorners(r, pivot, t, vr.w, vr.h), p)
+  }
   const crop = useCrop ? cropAt(clip, frame) : { left: 0, top: 0, right: 0, bottom: 0 }
   const rad = (t.rotation * Math.PI) / 180
   const c = Math.cos(rad)
@@ -920,6 +928,29 @@ export function PreviewOverlay(props: {
   const shown =
     gesture && selectedClip && gesture.clip.id === selectedClip.id ? gesture.live : baseTransform
 
+  // `TransformOverlayView.tiltOverlay`: a selected text clip with X/Y tilt is outlined
+  // by its projected quad, with handles on the projected corners. The pivot is the
+  // clip box's centre, matching `TextTiltGeometry.corners` in the renderer.
+  const tiltQuad: TiltQuad | null = (() => {
+    if (!selectedClip || !shown || !isTextClip(selectedClip)) return null
+    if (shown.rotationX === 0 && shown.rotationY === 0) return null
+    const rect = {
+      x: vr.x + (shown.centerX - shown.width / 2) * vr.w,
+      y: vr.y + (shown.centerY - shown.height / 2) * vr.h,
+      w: shown.width * vr.w,
+      h: shown.height * vr.h
+    }
+    const pivot = { x: vr.x + shown.centerX * vr.w, y: vr.y + shown.centerY * vr.h }
+    return textTiltCorners(rect, pivot, shown, vr.w, vr.h)
+  })()
+  const tiltPoint = (corner: Corner): { x: number; y: number } | null => {
+    if (!tiltQuad) return null
+    return corner === 'topLeft' ? tiltQuad.topLeft
+      : corner === 'topRight' ? tiltQuad.topRight
+        : corner === 'bottomLeft' ? tiltQuad.bottomLeft
+          : tiltQuad.bottomRight
+  }
+
   // Crop overlay geometry: the group IS the clip box (rotated about its center), so the
   // crop's source-space insets map straight across it as percentages.
   const cw = shownCrop ? Math.max(0, 1 - shownCrop.left - shownCrop.right) : 0
@@ -1037,28 +1068,56 @@ export function PreviewOverlay(props: {
         selectedClip &&
         shown && (
           <>
-            <div
-              className="pv-box"
-              style={{
-                left: vr.x + (shown.centerX - shown.width / 2) * vr.w,
-                top: vr.y + (shown.centerY - shown.height / 2) * vr.h,
-                width: shown.width * vr.w,
-                height: shown.height * vr.h,
-                transform: `rotate(${shown.rotation}deg)`
-              }}
-              onPointerDown={(e) => begin(e, 'move', null)}
-              onPointerMove={move}
-              onPointerUp={(e) => finish(e, false)}
-              onPointerCancel={(e) => finish(e, true)}
-            >
-              {CORNERS.map((c) => (
-                <span
-                  key={c}
-                  className={`pv-handle pv-${c === 'topLeft' ? 'tl' : c === 'topRight' ? 'tr' : c === 'bottomLeft' ? 'bl' : 'br'}`}
-                  onPointerDown={(e) => begin(e, 'resize', c)}
-                />
-              ))}
-            </div>
+            {tiltQuad ? (
+              <>
+                <svg className="pv-quad" width={box.w} height={box.h}>
+                  <polygon
+                    points={[tiltQuad.topLeft, tiltQuad.topRight, tiltQuad.bottomRight, tiltQuad.bottomLeft]
+                      .map((p) => `${p.x},${p.y}`)
+                      .join(' ')}
+                    onPointerDown={(e) => begin(e, 'move', null)}
+                    onPointerMove={move}
+                    onPointerUp={(e) => finish(e, false)}
+                    onPointerCancel={(e) => finish(e, true)}
+                  />
+                </svg>
+                {CORNERS.map((c) => {
+                  const pt = tiltPoint(c)
+                  if (!pt) return null
+                  return (
+                    <span
+                      key={c}
+                      className={`pv-handle pv-${c === 'topLeft' ? 'tl' : c === 'topRight' ? 'tr' : c === 'bottomLeft' ? 'bl' : 'br'}`}
+                      style={{ left: pt.x, top: pt.y }}
+                      onPointerDown={(e) => begin(e, 'resize', c)}
+                    />
+                  )
+                })}
+              </>
+            ) : (
+              <div
+                className="pv-box"
+                style={{
+                  left: vr.x + (shown.centerX - shown.width / 2) * vr.w,
+                  top: vr.y + (shown.centerY - shown.height / 2) * vr.h,
+                  width: shown.width * vr.w,
+                  height: shown.height * vr.h,
+                  transform: `rotate(${shown.rotation}deg)`
+                }}
+                onPointerDown={(e) => begin(e, 'move', null)}
+                onPointerMove={move}
+                onPointerUp={(e) => finish(e, false)}
+                onPointerCancel={(e) => finish(e, true)}
+              >
+                {CORNERS.map((c) => (
+                  <span
+                    key={c}
+                    className={`pv-handle pv-${c === 'topLeft' ? 'tl' : c === 'topRight' ? 'tr' : c === 'bottomLeft' ? 'bl' : 'br'}`}
+                    onPointerDown={(e) => begin(e, 'resize', c)}
+                  />
+                ))}
+              </div>
+            )}
             {gesture?.guides.x && (
               <div
                 className="pv-guide pv-guide-v"

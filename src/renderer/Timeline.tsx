@@ -226,6 +226,8 @@ export function TimelinePanel(): JSX.Element {
   const selection = useStore((s) => s.selection)
   const markerSel = useStore((s) => s.markerSel)
   const markerEditorId = useStore((s) => s.markerEditorId)
+  const rangeSel = useStore((s) => s.rangeSel)
+  const setRangeSel = useStore((s) => s.setRangeSel)
   const snapshot = useStore((s) => s.snapshot)
   const setPlayhead = useStore((s) => s.setPlayhead)
   const run = useStore((s) => s.run)
@@ -1073,7 +1075,51 @@ export function TimelinePanel(): JSX.Element {
     // `EditorViewModel.seekToFrame` clamps to the timeline's reach — same last frame
     // the preview strip and the playback clock stop at.
     const maxFrame = Math.max(0, totalFrames - 1)
-    const frame = Math.min(maxFrame, Math.max(0, Math.round((event.clientX - rect.left) / Math.max(0.01, zoom))))
+    const frameAt = (clientX: number): number =>
+      Math.min(maxFrame, Math.max(0, Math.round((clientX - rect.left) / Math.max(0.01, zoom))))
+    const frame = frameAt(event.clientX)
+
+    // `timelineRangeEdgeHit` — within 8 px of a selected range's start/end, the ruler
+    // press drags that edge instead of scrubbing. The opposite edge stays anchored.
+    const normalized = rangeSel
+      ? {
+          startFrame: Math.min(rangeSel.startFrame, rangeSel.endFrame),
+          endFrame: Math.max(rangeSel.startFrame, rangeSel.endFrame)
+        }
+      : null
+    const validRange = normalized && normalized.endFrame > normalized.startFrame ? normalized : null
+    let edge: 'start' | 'end' | null = null
+    if (validRange) {
+      const startDistance = Math.abs(event.clientX - (rect.left + validRange.startFrame * zoom))
+      const endDistance = Math.abs(event.clientX - (rect.left + validRange.endFrame * zoom))
+      if (Math.min(startDistance, endDistance) <= 8) edge = startDistance <= endDistance ? 'start' : 'end'
+    }
+
+    // `beginTimelineRangeSelection` / `beginTimelineRangeEdgeDrag` — a Shift press or an
+    // edge grab becomes a live range drag; neither seeks the playhead.
+    if (edge || event.shiftKey) {
+      const anchorFrame = edge === 'start' ? validRange!.endFrame : edge === 'end' ? validRange!.startFrame : frame
+      useStore.getState().select([])
+      setRangeSel({ startFrame: anchorFrame, endFrame: frame })
+      const move = (e: MouseEvent): void => {
+        setRangeSel({ startFrame: anchorFrame, endFrame: frameAt(e.clientX) })
+      }
+      // `finishTimelineRangeDrag` — `keepValidTimelineRangeOrClear`: a zero-width drag
+      // (a plain Shift-click) leaves no range at all.
+      const up = (): void => {
+        window.removeEventListener('mousemove', move)
+        window.removeEventListener('mouseup', up)
+        const r = useStore.getState().rangeSel
+        if (!r) return
+        const lo = Math.min(r.startFrame, r.endFrame)
+        const hi = Math.max(r.startFrame, r.endFrame)
+        setRangeSel(hi > lo ? { startFrame: lo, endFrame: hi } : null)
+      }
+      window.addEventListener('mousemove', move)
+      window.addEventListener('mouseup', up)
+      return
+    }
+
     // `TimelineInputController.mouseDown` over the ruler: drop the marker selection,
     // then `beginPlayheadScrub` — remember whether the clock ran, pause, `isScrubbing`,
     // seek. This is this build's `.interactiveScrub`: every move below is a grain.
@@ -1115,6 +1161,16 @@ export function TimelinePanel(): JSX.Element {
   }
 
   if (!timeline) return <div className="timeline" />
+
+  // `validSelectedTimelineRange` — normalized and strictly positive; a zero-width drag
+  // paints nothing, exactly like the original.
+  const shownRange = rangeSel
+    ? {
+        startFrame: Math.min(rangeSel.startFrame, rangeSel.endFrame),
+        endFrame: Math.max(rangeSel.startFrame, rangeSel.endFrame)
+      }
+    : null
+  const validRange = shownRange && shownRange.endFrame > shownRange.startFrame ? shownRange : null
 
   const ticks: number[] = []
   for (let f = 0; f <= totalFrames + frameStep; f += frameStep) ticks.push(f)
@@ -1253,6 +1309,21 @@ export function TimelinePanel(): JSX.Element {
           <div className="tl-row tl-ruler-row">
             <div className="tl-head tl-ruler-head" />
             <div className="tl-ruler" style={{ width: contentWidth }} onMouseDown={onRulerPointer}>
+              {/* `drawTimelineRangeSelectionRulerFill` + `…Edges`: primary at soft alpha
+                  across the ruler, accent edges on both ends. */}
+              {validRange && (
+                <>
+                  <div
+                    className="tl-range-ruler"
+                    style={{
+                      left: validRange.startFrame * zoom,
+                      width: (validRange.endFrame - validRange.startFrame) * zoom
+                    }}
+                  />
+                  <div className="tl-range-edge" style={{ left: validRange.startFrame * zoom }} />
+                  <div className="tl-range-edge" style={{ left: validRange.endFrame * zoom }} />
+                </>
+              )}
               {ticks.map((f) => (
                 <span key={f} className="tl-tick" style={{ left: f * zoom }}>
                   <i />
@@ -1262,6 +1333,21 @@ export function TimelinePanel(): JSX.Element {
               {displayedMarkers.map((m) => renderMarker(m))}
             </div>
           </div>
+
+          {/* `drawTimelineRangeSelectionTrackFill` — primary at hint alpha behind the
+              lanes (rows paint over it; clips paint over the rows), so the wash tints
+              empty track space without touching clip pixels. */}
+          {validRange && (
+            <div
+              className="tl-range-lanes"
+              style={{
+                left: headWidth + validRange.startFrame * zoom,
+                width: (validRange.endFrame - validRange.startFrame) * zoom,
+                top: RULER_HEIGHT,
+                bottom: 0
+              }}
+            />
+          )}
 
           {order.map((track, trackIndex) => (
             <Fragment key={track.id}>

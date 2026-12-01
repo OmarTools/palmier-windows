@@ -488,7 +488,7 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
   file; a tile drags as a single id rather than the selection; and *Organize with Agent* is gated
   on a configured provider key (`keyHint` / `baseUrl`), this port's stand-in for the original's
   `AccountService.isMisconfigured`.
-- *Media panel — folder browse*: `MediaTab`'s folder view (the mode this build ships) is in. A
+- *Media panel — folder browse*: `MediaTab`'s folder view (the default; **Flat** and **Grouped** are in too, see the display-controls entry below) is in. A
   **context row** sits under the display controls — 20 px, `Library › … › leaf` chips (10 px,
   a 9 px chevron between them, the leaf semibold and primary, each chip a button *and* a drop
   target) with `N items` right-aligned — and under it the grid lists **subfolders first**
@@ -511,15 +511,38 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
   same for the ids being dragged; imports land where you are browsing too, because the panel
   passes the current folder's path as `import_media`'s `folder` key. Selection follows
   `mediaPanelOrderedItemIds`: folders and timelines are items, so a Shift range and the
-  marquee span them.
+  marquee span them. Search spans the whole library, as `MediaTab+Search.swift` does.
   Deviations: the browse position lives in the store (`currentFolderId`) rather than
   `MediaTab`'s `@State`, so `Ctrl+↑` can reach it from the key handler and a section switch
-  keeps it; search spans the whole library rather than the current folder, as
-  `MediaTab+Search.swift` does; and the footer counts the grid's tiles (timelines
+  keeps it; and the footer counts the grid's tiles (timelines
   included) while the context row counts the folder's contents (subfolders too). Under
   `PALMIER_SHOT=1` the `[shot] folder …` probe walks all
   of it and `[shot] folderrestored …` reports main putting the library back afterwards —
   capture `ui-40`.
+- *Media panel — view modes, sort, filter, keyboard*: the display controls are
+  `MediaTab.displayControls` — one menu whose **View** section picks **Folders** (default),
+  **Flat** or **Grouped** above the thumbnail sizes. **Flat** lists every timeline and asset
+  in the library with no folder tiles; **Grouped** stacks `groupedGridView` sections — the
+  Library root only when it has cells, then every folder by full path (parents before
+  children, siblings clustered; an empty folder still draws its section and says *Empty*) —
+  each with a collapse chevron, the path (parents dimmed, leaf as the title) and a count. A
+  folder title opens that folder, and the Library chip (or **Ctrl+Up**) restores the
+  flat/grouped mode through `folderReturnViewMode`. A section is also a drop target
+  (`groupedSection`'s `.onDrop`): app payloads move into its folder and Explorer files
+  import there, with the same accent highlight as a folder tile. The **Sort** menu is
+  `SortMode.allCases` — Date Added (the manifest order; the `.palmier` entry has no
+  `createdAt`), Name (case-insensitive ascending), Duration (descending) and Type (raw
+  string ascending, so audio < image < subtitle < video). The **Filter** menu is
+  `filterableTypes` (Video/Audio/Image/Subtitle, multi-toggle) plus AI Generated and Clear
+  Filters; the icon turns accent while anything is active, and filters apply to the counts,
+  the folder grid, Flat/Grouped and search results alike. The keyboard set is
+  `EditorWindowController`'s: Left/Right/Up/Down walk `mediaPanelOrderedItemIds` by the
+  measured column count (folders and timelines included; Left/Up start at the last item, an
+  asset selection previews it and scrolls into view), Enter opens a lone selected folder,
+  and Ctrl+A takes every visible panel item instead of the timeline's Select All. All of it
+  is gated on `focusedPanel === 'media'`, and while the panel is focused the arrows never
+  step frames or move the playhead. Naming a panel with a pointer press also drops the other
+  panel's selection, as `EditorWindowController.handlePanelFocus` does.
 - *Media panel — header ⋯ menu, empty-space menu, Create Matte*: the header **⋯** menu and the
   menu on empty grid space are the original's — **New Folder** (unique name, created in the
   folder being browsed with its inline field armed, through `organize_media`'s
@@ -582,9 +605,9 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
   the query for whatever keeps matching as in the original, the context count is
   `currentFolderItemCount` — the *folder's* subfolders/timelines/assets, name-filtered —
   while the results themselves span the library, and search cells use `resultsGrid`'s
-  adaptive `thumbnailSize × 1.4` minimum. Deviations: this build has no asset preview tab,
-  so tapping a hit selects instead of the original's `selectSearchHit(atSourceFrame:)`
-  preview seek; non-video spoken hits carry the type icon rather than a bare black frame;
+  adaptive `thumbnailSize × 1.4` minimum. Clicking a hit opens the asset preview tab at the
+  hit's source frame (`selectSearchHit(atSourceFrame:)`), exactly as an ordinary tile click
+  does; deviations: non-video spoken hits carry the type icon rather than a bare black frame;
   and file cards drag plain assets (like the original's `dragPayload(for:)`), only spoken
   rows carry a segment.
 - *Media tile context menu*: `AssetThumbnailView.contextMenuItems` is reproduced item for item —
@@ -631,8 +654,9 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
     clip's source range and bakes trims and speed), **Detect/Redetect Beats** with **Mark Beats**
     (this port keeps no beat cache in the document and draws no waveform ticks, so
     `detect_beats` stays an agent tool), **Layout ▸** (`change_cam`'s layout mode needs
-    per-slot angles and there is no layout picker in this UI), the timeline **range** items (no
-    range selection), the keyframe-lane and fade-handle menus (the interpolation context menu
+    per-slot angles and there is no layout picker in this UI), the timeline **range** items
+    except **Clear Range** (the ruler selects a range now; Add Range to Chat, Save Range as
+    Media and Switch Angle in Range are not ported), the keyframe-lane and fade-handle menus (the interpolation context menu
     is not ported — a lane has no right-click, the browser's own menu shows — and no lane
     draws fade handles), and **Remove Dead Air**. (**Close Tab / Close Other Tabs** sat in
     this list until the tab strip existed: they are on its per-tab menu now, which is where
@@ -672,9 +696,9 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
     with the reason in a tooltip — the tour is not ported, and feedback posted through the
     account backend this build does not have. Deviations: the Help menu carries no `id`s, so
     its labels never join the chord table; inside the window the shortcuts table keeps every
-    original row but greys the nine this build cannot bind (Ripple Trim/Insert/Duplicate
-    Clip, the four timeline range rows, Ctrl+Scroll's horizontal pan — the chord Windows
-    spends on pinch — and Ctrl+scroll preview) under a
+    original row but greys the four this build cannot bind (Ripple Trim/Insert/Duplicate
+    Clip, Ctrl+Scroll's horizontal pan — the chord Windows
+    spends on pinch) under a
     legend, adds a **This build** group (S / Ctrl+Y / Ctrl+Shift+/) and a footnote for T, M
     and Tab, which are bound but never appeared in the original's table; **Install in Claude
     Desktop** is disabled because no `.mcpb` ships here; and the four agent tiles use a
@@ -715,24 +739,24 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
     is restored — and that step returns on its own, leaving the selection alone — then
     the clip drag (and with it the slip badge) and the marker drag are cancelled, then the
     clip selection, the marker selection and the marker editor are cleared, then the tool back
-    to Pointer. This build has none of the other cases' states to cancel (media swap,
-    expanded search) and no timeline *range* to clear.
-  - *Keys* skipped, with the original's reason for each: **I**/**O** mark a timeline range
-    (`markTimelineRangeStart/End`) and this build has no range selection; **Enter** opens a
-    single selected media folder or commits an inline
-    rename, and this build has neither folder multi-select nor a media-tile inline rename
-    outside the ⋯ menu — but Enter does reach two cases: it leaves crop editing first (the
-    original's Return case does too, ahead of the folder case) and commits the fields it can:
-    the track header's
-    (double-click opens it) and the tab strip's. **Tab** is bound now that the strip exists:
+    to Pointer, and the timeline range clears with them. This build has none of the other
+    cases' states to cancel (media swap, expanded search).
+  - *Keys*: **I**/**O** mark the timeline range at the playhead (`markTimelineRangeStart/End`),
+    the ruler supports Shift-drag selection and edge drags, and a valid range becomes the
+    duration of the next marker (**M**). **Enter** opens a lone selected media folder (folder
+    tiles join the multi-selection, and a double-click on a name starts the inline rename);
+    after that it leaves crop editing, and it commits the inline fields it can — the track
+    header's and the tab strip's. **Tab** is bound now that the strip exists:
     it walks the open timeline tabs the way `selectAdjacentOpenTimeline` does, gated on focus
     inside the timeline pane — this build's stand-in for `focusedPanel == .timeline` — and on
     two or more open tabs, so with one tab open, or anywhere else, the
     browser's focus loop keeps the key exactly as AppKit's does when `adjacentId` comes back
-    nil. Tab's preview-tab and media-panel halves are still not wired: `focusedPanel` names
-    those panels now (see *Preview surface* below), but the gate only reads the timeline pane.
+    nil. Tab's preview-tab half is wired through `focusedPanel == .preview`; the media panel
+    has no Tab binding in `EditorWindowController` either, so a focused media panel leaves
+    the key to the browser's focus loop.
     Extras this port adds: plain **S** splits at the playhead,
-    **Ctrl+Y** redoes (Ctrl+Shift+Z is bound too), **Ctrl+A** is *Select All Clips* — Swift's
+    **Ctrl+Y** redoes (Ctrl+Shift+Z is bound too), **Ctrl+A** is *Select All Clips*, or the
+    media panel's items when that panel is focused — Swift's
     ⌘A is `NSText.selectAll` riding the responder chain (a focused field or the media panel), not
     a timeline-wide clip select — and **Ctrl+Shift+/** (also `?` and `/`, outside a text field)
     opens the Help window on Shortcuts, the `?` the original's Help menu carries.
@@ -1168,15 +1192,16 @@ keyframed text export at their clip-start value; some effects map to the nearest
 Clarity → curves, Glow → split+gblur+blend, Film Grain size, vignette shape, chroma-key spill).
 **Static text is no longer an approximation**: the exporter asks the editor renderer for the
 same transparent `rasterizeText` PNG the preview draws — natural text box, cached for five
-minutes by content/style/canvas — and overlays it through the clip's transform. Fonts,
+minutes by content/style/transform/canvas — and overlays it through the clip's transform. Fonts,
 wrapping, case, tracking, underline/strike/overline, shadow (including blur), rounded
-background boxes, whole-layer blur, Z rotation and the preview's cosine X/Y tilt therefore
-land in the file exactly as they appear on screen. **Tilt is the remaining approximation**:
-the original warps the raster through `TextTiltGeometry`/`CIPerspectiveTransform`, while this
-port scales X/Y by the same cosine the preview uses, so a strongly tilted line keeps parallel
-edges instead of converging in perspective. Preview and export agree with each other; a true
-projective warp needs a homography rasterizer on both sides, so it stays a documented
-deviation rather than a half-ported one. Drawtext remains only for the cases a single still cannot represent: animation
+background boxes, whole-layer blur, Z rotation and X/Y tilt therefore land in the file exactly
+as they appear on screen. **Tilt is projective, not a cosine squash**: `src/shared/tilt.ts`
+ports `TextTiltGeometry` (pinhole projection with the original's rect-independent focal
+length), `warpRGBA` resamples through the inverse homography in premultiplied space, and the
+renderer hands the exporter a pre-warped PNG plus its normalized bounding box. The exporter
+overlays that bbox 1:1 and skips its own rotate/flip, so preview and export consume the same
+pixels; the live e2e measures SSIM 0.99 / PSNR 34 dB between `capture_frame` and the exported
+frame. The same quad drives the selection overlay and hit testing. Drawtext remains only for the cases a single still cannot represent: animation
 presets (skipped as before, with one aggregated counted warning), `footage`/`inverted`
 fills, and keyframed text (frozen at its clip-start pose, warned). With no editor window
 open the export still renders, falls back to drawtext, and says the exact rasters were
@@ -1204,18 +1229,12 @@ trim adjustment, so a 60-frame spot-check renders exactly 2 s.
 
 **Not yet ported / rough edges**: media-search embeddings (Convex backend); generative AI
 integrations (Phase 2+, as in the original); trims at the left clip edge record two undo
-entries (see *Ripple Delete* and *Trim to Playhead* above); and the original's workspace chrome
-this build does not have yet — the media panel's remaining
-browser controls (**Flat / Grouped** view modes with their sort and filter menus, the arrow-key
-walk of `moveMediaSelection` plus Enter to open a folder tile, click-to-preview, and a `Ctrl+A`
-select-all scoped to the panel; the **folder browse** itself is in, see *Media panel — folder
-browse* above), the **Home** window's
+entries (see *Ripple Delete* and *Trim to Playhead* above); and the **Home** window's
 remote extras (sample projects, Google sign-in, onboarding/update overlays and project
-thumbnails — see *Home / project browser* above), and the **preview surface**'s remaining
-chrome — guide overlay, speed
-control, the frame-capture button, its own tab strip and Ctrl+scroll canvas zoom (the four
-named gaps in it — scrub strip, click-to-seek, panel maximize, two-up trim viewer — are in,
-see *Preview surface* above).
+thumbnails — see *Home / project browser* above). The media panel's browser controls
+(Folders/Flat/Grouped, sort, filters, the arrow walk, Enter, click-to-preview and panel-scoped
+Ctrl+A) and the preview surface's chrome (guide overlay, speed control, frame capture, its own
+tab strip and Ctrl+scroll zoom) are in, see *Media panel* and *Preview surface* above.
 
 **Parity audit (2026-10-07)** — a full re-comparison of the original's `Sources` tree against
 this port found the gaps below, none of which were on the lists above; they are written down
@@ -1305,8 +1324,8 @@ honestly rather than glossed over:
   HSV tap with the beep refusal) and the **caption preview overlay** (the Captions tab's
   live sample behind its Preview switch — see *Preview surface* above) are all ported, so
   the original's chroma > crop > caption > transform order is complete;
-  text clips with tilt rotation use the axis-aligned box
-  rather than the original's projected-quad variant.
+  text clips with X/Y tilt are outlined by their projected quad and hit-tested through
+  it, matching `TransformOverlayView.tiltOverlay`/`TextTiltGeometry.corners`.
 - *Inspector*: the original's tab bar (Content / Animate / Video / Adjust / Audio / Multicam /
   AI Edit) is one flat scroll. The text side of it is now the original's `TextTab` mounted
   flat: the **Text** group's content field drafts locally and commits one `update_text` on

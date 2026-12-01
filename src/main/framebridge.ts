@@ -13,8 +13,15 @@ interface Pending {
   timer: NodeJS.Timeout
 }
 
+export interface TextLayerReply {
+  dataUrl: string
+  width: number
+  height: number
+  warped?: { x: number; y: number; w: number; h: number }
+}
+
 interface TextPending {
-  resolve: (reply: { dataUrl: string; width: number; height: number }) => void
+  resolve: (reply: TextLayerReply) => void
   reject: (err: Error) => void
   timer: NodeJS.Timeout
 }
@@ -67,8 +74,13 @@ export function handleTextLayerResult(payload: TextLayerResult): void {
   textPending.delete(payload.requestId)
   clearTimeout(entry.timer)
   if (payload.dataUrl && payload.width && payload.height) {
-    console.log(`[text-layer] ${payload.requestId} → ${payload.width}x${payload.height} ${payload.dataUrl.length} bytes`)
-    entry.resolve({ dataUrl: payload.dataUrl, width: payload.width, height: payload.height })
+    console.log(`[text-layer] ${payload.requestId} → ${payload.width}x${payload.height} ${payload.dataUrl.length} bytes${payload.warped ? ' (tilt-warped)' : ''}`)
+    entry.resolve({
+      dataUrl: payload.dataUrl,
+      width: payload.width,
+      height: payload.height,
+      ...(payload.warped ? { warped: payload.warped } : {})
+    })
   } else {
     entry.reject(new Error(payload.error ?? 'text layer render failed'))
   }
@@ -83,7 +95,7 @@ export function renderTextLayer(options: {
   timelineId: string
   clipId: string
   frame: number
-}): Promise<{ dataUrl: string; width: number; height: number }> {
+}): Promise<TextLayerReply> {
   const requestId = `tl-${++textSeq}-${Date.now().toString(36)}`
   const payload = { requestId, ...options }
   return new Promise((resolve, reject) => {

@@ -205,6 +205,12 @@ export interface AppState {
   markerSel: string[]
   /** `onPresentTimelineMarkerEditor` — the marker whose editor popover is open (null = closed). */
   markerEditorId: string | null
+  /**
+   * `EditorViewModel.selectedTimelineRange` — Shift-drag on the ruler, `I`/`O` marks, or
+   * dragging a range edge. Unnormalized while dragging, exactly like the original; the
+   * `rangeBounds` helper is the `validSelectedTimelineRange` equivalent.
+   */
+  rangeSel: { startFrame: number; endFrame: number } | null
   /** `AgentService.draft` — the chat composer text, shared so the timeline can attach mentions. */
   draft: string
   /** `AgentService.mentions` — clip mention tokens currently attached to the draft. */
@@ -322,6 +328,11 @@ export interface AppState {
   select(ids: string[]): void
   toggleSelect(id: string): void
   setPlayhead(frame: number): void
+  /** `setTimelineRange` / `markTimelineRangeStart` / `markTimelineRangeEnd` / `clearTimelineRange`. */
+  setRangeSel(range: { startFrame: number; endFrame: number } | null): void
+  markRangeStart(): void
+  markRangeEnd(): void
+  clearRangeSel(): void
   setPlaying(p: boolean): void
   setZoom(z: number): void
   setScrollX(x: number): void
@@ -561,6 +572,7 @@ export const useStore = create<AppState>((set, get) => ({
   exportFocusJob: null,
   markerSel: [],
   markerEditorId: null,
+  rangeSel: null,
   draft: '',
   mentions: [],
   toolMode: 'pointer',
@@ -762,7 +774,8 @@ export const useStore = create<AppState>((set, get) => ({
 
   select(ids) {
     // Clip selection clears marker selection (and its editor), as in the original.
-    set({ selection: ids, markerSel: [], markerEditorId: null })
+    // `EditorViewModel+Selection` also clears `selectedTimelineRange` on every clip select.
+    set({ selection: ids, markerSel: [], markerEditorId: null, rangeSel: null })
   },
 
   toggleSelect(id) {
@@ -770,13 +783,41 @@ export const useStore = create<AppState>((set, get) => ({
     set({
       selection: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
       markerSel: [],
-      markerEditorId: null
+      markerEditorId: null,
+      rangeSel: null
     })
   },
 
   setPlayhead(frame) {
     set({ playhead: Math.max(0, frame) })
     scheduleViewStateSync()
+  },
+
+  /** `setTimelineRange` — clears marker selection, keeps clip selection. */
+  setRangeSel(range) {
+    set({
+      rangeSel: range ? { startFrame: Math.max(0, range.startFrame), endFrame: Math.max(0, range.endFrame) } : null,
+      markerSel: [],
+      markerEditorId: null
+    })
+  },
+
+  /** `markTimelineRangeStart(atFrame:)` — the end stays put unless there is no range yet. */
+  markRangeStart() {
+    const s = get()
+    const start = Math.max(0, Math.round(s.playhead))
+    s.setRangeSel({ startFrame: start, endFrame: s.rangeSel?.endFrame ?? start })
+  },
+
+  /** `markTimelineRangeEnd(atFrame:)` — the start stays put unless there is no range yet. */
+  markRangeEnd() {
+    const s = get()
+    const end = Math.max(0, Math.round(s.playhead))
+    s.setRangeSel({ startFrame: s.rangeSel?.startFrame ?? end, endFrame: end })
+  },
+
+  clearRangeSel() {
+    set({ rangeSel: null })
   },
 
   setPlaying(p) {
@@ -1046,6 +1087,7 @@ export const useStore = create<AppState>((set, get) => ({
     set({
       activeTimelineId: id,
       selection: [],
+      rangeSel: null,
       playhead: restored.playheadFrame,
       zoom: restored.zoom,
       scrollX: restored.scrollX,
@@ -1135,14 +1177,16 @@ export const useStore = create<AppState>((set, get) => ({
 
   setMarkerSel(ids) {
     // Selecting markers clears the clip selection, as `beginMarkerDrag` does.
-    set({ markerSel: ids, selection: [] })
+    // `beginMarkerDrag` also drops the timeline range.
+    set({ markerSel: ids, selection: [], rangeSel: null })
   },
 
   toggleMarkerSel(id) {
     const cur = get().markerSel
     set({
       markerSel: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id],
-      selection: []
+      selection: [],
+      rangeSel: null
     })
   },
 
@@ -1155,6 +1199,13 @@ export const useStore = create<AppState>((set, get) => ({
     const timeline = state.snapshot?.doc.timelines.find((t) => t.id === state.activeTimelineId)
       ?? state.snapshot?.doc.timelines[0]
     if (!timeline) return
+    // `addTimelineMarkerAtSelection` — a valid timeline range becomes a range marker;
+    // otherwise the marker lands on the playhead. The range clears after the create.
+    const range = state.rangeSel
+    const normalized = range
+      ? { startFrame: Math.min(range.startFrame, range.endFrame), endFrame: Math.max(range.startFrame, range.endFrame) }
+      : null
+    const valid = normalized && normalized.endFrame > normalized.startFrame ? normalized : null
     // `nextMarkerName()`: "Marker 1", "Marker 2"… skipping names already in use.
     const used = new Set(timeline.markers.map((m) => m.name))
     let number = 1
@@ -1162,7 +1213,8 @@ export const useStore = create<AppState>((set, get) => ({
     const res = await state.run('manage_markers', {
       action: 'create',
       name: `Marker ${number}`,
-      startFrame: Math.round(state.playhead)
+      startFrame: valid ? valid.startFrame : Math.round(state.playhead),
+      ...(valid ? { durationFrames: valid.endFrame - valid.startFrame } : {})
     })
     if (!res) return
     try {
@@ -1170,7 +1222,7 @@ export const useStore = create<AppState>((set, get) => ({
       const id = receipt.created?.markerId
       if (id) {
         // The original clears clip selection and opens the editor right away.
-        set({ markerSel: [id], selection: [], markerEditorId: id })
+        set({ markerSel: [id], selection: [], markerEditorId: id, rangeSel: null })
       }
     } catch {
       /* the receipt is not JSON only when the tool errored, which run() already reported */

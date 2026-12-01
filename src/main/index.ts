@@ -2731,7 +2731,7 @@ function createWindow(): void {
 
                   try {
                     // Thumbnail size: Large, then back to Small.
-                    const zoomBtn = document.querySelector('[aria-label="Thumbnail size"]')
+                    const zoomBtn = document.querySelector('[aria-label="View"]')
                     const preset = async function (label) {
                       if (zoomBtn) zoomBtn.click()
                       await sleep(160)

@@ -397,11 +397,27 @@ describe('exact text layers', () => {
     expect(res.warnings).toContain('text clip "txt1": exact raster unavailable')
   })
 
-  it('folds X/Y tilt into the layer box like the preview cosine', () => {
+  it('folds X/Y tilt into the layer box for a renderer that did not pre-warp', () => {
     const asset = { path: 'C:/tmp/text-layer-tilt.png', width: 420, height: 140, buffer: Buffer.from('png') }
     const res = textGraph({ textLayers: new Map([['txt1', asset]]) }, { rotationX: 60 })
     // height 0.25 * 360 = 90; cos(60°) = 0.5 -> 45. Width keeps cos(0) = 1.
     expect(res.filterGraph).toContain('scale=320:45:flags=bicubic')
+    expect(res.warnings.join('\n')).not.toContain('tilt')
+  })
+
+  it('overlays a pre-warped tilt raster at its projected bbox, without rotating again', () => {
+    const asset = {
+      path: 'C:/tmp/text-layer-warped.png',
+      width: 500,
+      height: 260,
+      buffer: Buffer.from('png'),
+      warped: { x: 0.1, y: 0.2, w: 0.6, h: 0.5 },
+    }
+    const res = textGraph({ textLayers: new Map([['txt1', asset]]) }, { rotationX: 60, rotationY: 30 })
+    // 640x360 canvas: bbox 384x180 at (64, 72). The PNG already carries rotation 12.
+    expect(res.filterGraph).toContain('scale=384:180:flags=bicubic')
+    expect(res.filterGraph).toContain('overlay=x=64:y=72:eof_action=pass')
+    expect(res.filterGraph).not.toContain('rotate=')
     expect(res.warnings.join('\n')).not.toContain('tilt')
   })
 

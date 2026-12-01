@@ -99,10 +99,10 @@ const GROUPS: HelpGroup[] = [
   {
     title: 'Timeline',
     rows: [
-      { key: 'Shift + Drag Ruler', label: 'Select Range', off: true },
-      { key: 'Drag Range Edge', label: 'Adjust Range', off: true },
-      { key: 'I', label: 'Mark Range Start', off: true },
-      { key: 'O', label: 'Mark Range End', off: true },
+      { key: 'Shift + Drag Ruler', label: 'Select Range' },
+      { key: 'Drag Range Edge', label: 'Adjust Range' },
+      { key: 'I', label: 'Mark Range Start' },
+      { key: 'O', label: 'Mark Range End' },
       { key: 'Alt + Scroll', label: 'Zoom to Cursor' },
       { key: 'Pinch', label: 'Zoom to Cursor' },
       // ⌘+scroll's horizontal pan would print as Ctrl+scroll, but that chord is how Windows
@@ -139,7 +139,7 @@ const GROUPS: HelpGroup[] = [
     rows: [
       { key: 'Ctrl + F', label: 'Full Screen' },
       { key: '`', label: 'Maximize Focused Panel' },
-      { key: 'Ctrl + Scroll', label: 'Zoom Preview to Cursor', off: true },
+      { key: 'Ctrl + Scroll', label: 'Zoom Preview to Cursor' },
       { key: 'Esc', label: 'Deselect & Reset Tool' }
     ]
   },

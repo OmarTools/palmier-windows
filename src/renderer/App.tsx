@@ -15,9 +15,11 @@ import { SettingsMismatchDialog } from './SettingsMismatchDialog'
 import { ExportDialog } from './ExportDialog'
 import { useStore } from './store'
 import { runAction } from './actions'
+import { dispatchMediaPanelCommand } from './mediaPanelKeys'
 import { clipboardEmpty } from './clipClipboard'
-import { compositeInto } from './compositor'
+import { compositeInto, transformAt } from './compositor'
 import { rasterizeText } from './text'
+import { warpTextRaster } from './tilt'
 import { TIMELINE_CLIP_COLOR_KINDS } from '@shared/api'
 import type { LayoutPreset, PanelId, SplitKey } from '@shared/api'
 
@@ -83,11 +85,32 @@ function useTextLayerBridge(): void {
             relFrame: Math.max(0, Math.round(request.frame) - clip.startFrame)
           })
           if (!raster) throw new Error('Text raster is empty')
+          // Tilted clips leave the renderer pre-warped: the same homography the preview
+          // draws, so the exported PNG is the pixels the user saw, not a cosine squash.
+          const frame = Math.max(0, Math.round(request.frame))
+          const t = transformAt(clip, frame)
+          const rect = {
+            x: (t.centerX - t.width / 2) * timeline.width,
+            y: (t.centerY - t.height / 2) * timeline.height,
+            w: t.width * timeline.width,
+            h: t.height * timeline.height
+          }
+          const warped = warpTextRaster(raster.canvas, rect, t, timeline.width, timeline.height)
           window.palmier.sendTextLayerResult({
             requestId: request.requestId,
-            dataUrl: raster.canvas.toDataURL('image/png'),
-            width: raster.w,
-            height: raster.h
+            dataUrl: (warped?.canvas ?? raster.canvas).toDataURL('image/png'),
+            width: warped?.w ?? raster.w,
+            height: warped?.h ?? raster.h,
+            ...(warped
+              ? {
+                  warped: {
+                    x: warped.x / timeline.width,
+                    y: warped.y / timeline.height,
+                    w: warped.w / timeline.width,
+                    h: warped.h / timeline.height
+                  }
+                }
+              : {})
           })
         } catch (e) {
           window.palmier.sendTextLayerResult({
@@ -112,7 +135,6 @@ function useTextLayerBridge(): void {
  *
 /**
  * Not bound here, and why (README's gaps table repeats this):
- *   - `I` / `O` range marks — this build has no timeline range to mark.
  *   - the rest of the media-panel chord set (⌘F/⌘A/⌘X) — needs media focus, and ⌘F in
  *     particular is claimed here by `View ▸ Enter Full Screen`, exactly as the menu claims it.
  *     `⌘↑` *is* bound: it steps the media browser up a folder, gated on `focusedPanel`.
@@ -144,7 +166,18 @@ function useShortcuts(): void {
           case 'x': e.preventDefault(); runAction('cut'); return
           case 'c': e.preventDefault(); runAction('copy'); return
           case 'v': e.preventDefault(); runAction('paste'); return
-          case 'a': e.preventDefault(); runAction('selectAll'); return
+          case 'a':
+            e.preventDefault()
+            // `EditorWindowController` keyCode 0: a focused media panel takes ⌘A for its
+            // own items; every other focus keeps the timeline's Select All.
+            if (
+              useStore.getState().focusedPanel === 'media' &&
+              dispatchMediaPanelCommand('selectAll')
+            ) {
+              return
+            }
+            runAction('selectAll')
+            return
           case 'n': e.preventDefault(); runAction(e.shiftKey ? 'newFolder' : 'newProject'); return
           case 'o': e.preventDefault(); runAction('openProject'); return
           case 's': e.preventDefault(); runAction(e.shiftKey ? 'saveAs' : 'save'); return
@@ -197,6 +230,20 @@ function useShortcuts(): void {
         state.setPlaying(!state.playing)
         return
       }
+      // `EditorWindowController`'s media arrows run before the frame-step keys and only
+      // with no modifier held; a focused media panel swallows them either way.
+      if (
+        !e.shiftKey &&
+        !e.altKey &&
+        (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') &&
+        state.focusedPanel === 'media'
+      ) {
+        e.preventDefault()
+        dispatchMediaPanelCommand(
+          key === 'ArrowLeft' ? 'left' : key === 'ArrowRight' ? 'right' : key === 'ArrowUp' ? 'up' : 'down'
+        )
+        return
+      }
       if (key === 'ArrowLeft' || key === 'ArrowRight') {
         // ←/→ step one frame; with Shift they skip five (`skipForward(frames: 5)`).
         e.preventDefault()
@@ -208,9 +255,14 @@ function useShortcuts(): void {
         runAction('escape')
         return
       }
+      if (key === 'Enter' && state.focusedPanel === 'media' && dispatchMediaPanelCommand('open')) {
+        // `EditorWindowController` keyCode 36 — Return opens a lone selected folder tile.
+        e.preventDefault()
+        return
+      }
       if (key === 'Enter' && state.cropEditing) {
-        // `EditorWindowController` keyCode 36 — Return also leaves crop editing. (Swift
-        // checks the media panel's open-folder case first; this port's browser has none.)
+        // `EditorWindowController` keyCode 36 — Return leaves crop editing after the
+        // media panel's open-folder case above.
         e.preventDefault()
         state.setCropEditing(false)
         return
@@ -267,6 +319,8 @@ function useShortcuts(): void {
       }
       switch (lower) {
         case 'a': e.preventDefault(); runAction('selectForwardTrack'); return
+        case 'i': e.preventDefault(); useStore.getState().markRangeStart(); return
+        case 'o': e.preventDefault(); useStore.getState().markRangeEnd(); return
         case 'm': e.preventDefault(); runAction('addMarker'); return
         case 'v': e.preventDefault(); runAction('toolPointer'); return
         case 'c': e.preventDefault(); runAction('toolRazor'); return
@@ -368,6 +422,10 @@ function usePanelFocus(): void {
       for (const [sel, id] of PANEL_SELECTORS) {
         if (target.closest(sel)) {
           useStore.getState().setFocusedPanel(id)
+          // `EditorWindowController.handlePanelFocus` — the two panels own separate
+          // selections; naming one clears the other's.
+          if (id === 'media') useStore.setState({ selection: [], markerSel: [], markerEditorId: null })
+          else if (id === 'timeline') dispatchMediaPanelCommand('clear')
           return
         }
       }

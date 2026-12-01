@@ -26,6 +26,11 @@ export interface TextLayerAsset {
   height: number
   /** PNG bytes, written by the export job (a dry run never writes them). */
   buffer: Buffer
+  /**
+   * Tilted clips arrive pre-warped: the PNG already carries X/Y perspective, Z
+   * rotation and flips, and this normalized box replaces the natural-box geometry.
+   */
+  warped?: { x: number; y: number; w: number; h: number }
 }
 
 export interface TextLayerPreparation {
@@ -38,6 +43,7 @@ interface CacheEntry {
   dataUrl: string
   width: number
   height: number
+  warped?: { x: number; y: number; w: number; h: number }
   at: number
 }
 
@@ -70,7 +76,12 @@ function rasterKey(clip: Clip, width: number, height: number): string {
     h: Math.round(height),
     content: clip.textContent ?? '',
     style: clip.textStyle ?? null,
+    // Tilted clips are warped by the renderer, so the transform inputs belong in the
+    // key; otherwise an edit to position/size/tilt would reuse the old warp.
+    transform: clip.transform ?? null,
     scale: clip.scaleTrack?.keyframes ?? null,
+    position: clip.positionTrack?.keyframes ?? null,
+    rotation: clip.rotationTrack?.keyframes ?? null,
   })
   return crypto.createHash('sha1').update(payload).digest('hex').slice(0, 16)
 }
@@ -155,7 +166,13 @@ export async function prepareTextLayers(
           clipId: clip.id,
           frame: requestFrame(clip),
         })
-        entry = { dataUrl: reply.dataUrl, width: reply.width, height: reply.height, at: Date.now() }
+        entry = {
+          dataUrl: reply.dataUrl,
+          width: reply.width,
+          height: reply.height,
+          ...(reply.warped ? { warped: reply.warped } : {}),
+          at: Date.now(),
+        }
         cacheSet(key, entry)
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e)
@@ -178,6 +195,7 @@ export async function prepareTextLayers(
       width: entry.width,
       height: entry.height,
       buffer,
+      ...(entry.warped ? { warped: entry.warped } : {}),
     })
     if (keyframedText(clip)) {
       warnings.push(

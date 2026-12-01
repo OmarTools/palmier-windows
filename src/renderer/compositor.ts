@@ -10,9 +10,11 @@
  */
 import type { Clip, Crop, ProjectFile, Timeline, Track, Transform, RGBA, BlendMode, ClipTransition } from '@shared/model'
 import { clipEnd, defaultCrop, defaultTransform } from '@shared/model'
+import { hasTilt } from '@shared/tilt'
 import { media } from './media'
 import { applyEffects } from './grade'
 import { rasterizeText } from './text'
+import { drawTiltedLayer } from './tilt'
 
 export interface CompositeOptions {
   doc: ProjectFile
@@ -400,6 +402,18 @@ function drawPlaced(
     const x = wipe.dir === 'left' ? placement.dx + placement.dw - w : placement.dx
     target.rect(x, 0, w, outH)
     target.clip()
+  }
+
+  // Text tilt is a projective warp, not a cosine squash (`TextTiltGeometry` +
+  // `CIPerspectiveTransform`). The warp bakes Z rotation and flips too, so it takes
+  // over the whole transform when either axis is tilted; video keeps the cosine
+  // approximation (the original only projects text).
+  if ((clip.mediaType === 'text' || clip.mediaType === 'caption') && hasTilt(t)) {
+    const rect = { x: placement.dx, y: placement.dy, w: placement.dw, h: placement.dh }
+    if (drawTiltedLayer(target, raster, rect, t, outW, outH)) {
+      target.restore()
+      return
+    }
   }
 
   const cx = t.centerX * outW

@@ -66,6 +66,12 @@ export interface TextLayerResult {
   dataUrl?: string
   width?: number
   height?: number
+  /**
+   * Set when the renderer pre-warped a tilted clip. The PNG already carries X/Y tilt,
+   * Z rotation and flips; this is its bounding box normalized to the timeline canvas,
+   * so the exporter overlays it 1:1 instead of scaling/rotating the natural box.
+   */
+  warped?: { x: number; y: number; w: number; h: number }
   error?: string
 }
 

@@ -161,6 +161,8 @@ export function TimelineContextMenu({ menu, timeline, onClose }: Props): JSX.Ele
   const run = useStore((s) => s.run)
   const notify = useStore((s) => s.notify)
   const attachClipMentions = useStore((s) => s.attachClipMentions)
+  const rangeSel = useStore((s) => s.rangeSel)
+  const clearRangeSel = useStore((s) => s.clearRangeSel)
   const doc = useDoc()
   const manifest = useManifest()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -434,6 +436,23 @@ export function TimelineContextMenu({ menu, timeline, onClose }: Props): JSX.Ele
       )
     }
     if (emptyItems.length) groups.push(emptyItems)
+  }
+
+  // `addTimelineRangeItems` — only the range's own Clear action is offered here; the
+  // chat/save-range/switch-angle siblings need services this build does not ship.
+  const clickedRange =
+    !!rangeSel &&
+    menu.frame >= Math.min(rangeSel.startFrame, rangeSel.endFrame) &&
+    menu.frame < Math.max(rangeSel.startFrame, rangeSel.endFrame)
+  if (clickedRange) {
+    groups.push([
+      item(t('Clear Range'), {
+        onClick: () => {
+          clearRangeSel()
+          onClose()
+        }
+      })
+    ])
   }
 
   const visible = groups.filter((g) => g.length)

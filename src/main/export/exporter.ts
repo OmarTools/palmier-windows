@@ -1386,8 +1386,11 @@ export function buildFilterGraph(
         const exact = options.textLayers?.get(clip.id)
         if (exact) {
           const t = clip.transform
-          const rotating = t.rotation !== 0
-          const g = layerGeom(tiltedTransform(t), ctx, rotating)
+          const warped = exact.warped
+          // A tilt-warped PNG already carries tilt, rotation and flips; a plain raster
+          // still gets the cosine fold + FFmpeg rotate it always had.
+          const rotating = !warped && t.rotation !== 0
+          const g = warped ? null : layerGeom(tiltedTransform(t), ctx, rotating)
           const startSec = round(Math.max(0, xfade ? winStartSec : clip.startFrame / fps), 6)
           const durSec = Math.max(1 / fps, round(clipEndFrame(clip) / fps - startSec, 6))
           const inputIdx = ctx.inputPaths.length
@@ -1403,13 +1406,19 @@ export function buildFilterGraph(
             `[${inputIdx}:v]fps=${n(fps)}`,
             `trim=duration=${n(durSec)}`,
             `setpts=PTS-STARTPTS+${n(startSec)}/TB`,
-            `scale=${g.w}:${g.h}:flags=bicubic`,
           ]
-          if (t.flipHorizontal) chain.push('hflip')
-          if (t.flipVertical) chain.push('vflip')
+          if (warped) {
+            const gw = Math.max(2, Math.round(warped.w * ctx.width))
+            const gh = Math.max(2, Math.round(warped.h * ctx.height))
+            chain.push(`scale=${gw}:${gh}:flags=bicubic`)
+          } else {
+            chain.push(`scale=${g!.w}:${g!.h}:flags=bicubic`)
+            if (t.flipHorizontal) chain.push('hflip')
+            if (t.flipVertical) chain.push('vflip')
+          }
           chain.push('format=rgba', 'setsar=1')
           if (rotating) {
-            chain.push(`rotate=${n(round((t.rotation * Math.PI) / 180, 6))}:c=none:ow=${g.rw}:oh=${g.rh}`)
+            chain.push(`rotate=${n(round((t.rotation * Math.PI) / 180, 6))}:c=none:ow=${g!.rw}:oh=${g!.rh}`)
           }
           if (clip.opacity < 1) chain.push(`colorchannelmixer=aa=${n(clamp01(clip.opacity))}`)
           if (xfade) {
@@ -1425,9 +1434,11 @@ export function buildFilterGraph(
           }
           const label = `[txl${seq}]`
           const out = `[acc${seq}]`
+          const ox = warped ? Math.round(warped.x * ctx.width) : g!.x0 - g!.ex
+          const oy = warped ? Math.round(warped.y * ctx.height) : g!.y0 - g!.ey
           vseg.push(`${chain.join(',')}${label}`)
           vseg.push(
-            `${acc}${label}overlay=x=${g.x0 - g.ex}:y=${g.y0 - g.ey}:eof_action=pass${out}`,
+            `${acc}${label}overlay=x=${ox}:y=${oy}:eof_action=pass${out}`,
           )
           acc = out
           seq++

@@ -13,6 +13,7 @@ import { importMediaDialog, importMediaPaths } from './mediaimport'
 import { placeWithSettingsCheck } from './SettingsMismatchDialog'
 import { IndexBrowser } from './IndexBrowser'
 import { CaptionsTab, AudioTab } from './MediaPanelTabs'
+import { setMediaPanelCommandHandler, type MediaPanelCommand } from './mediaPanelKeys'
 import { t } from './i18n'
 
 const ICON: Record<string, string> = {
@@ -32,6 +33,65 @@ const TILE_PRESETS: ReadonlyArray<{ id: string; title: string; size: number }> =
   { id: 'large', title: 'Large', size: 150 },
   { id: 'xlarge', title: 'Extra Large', size: 200 }
 ]
+
+/** `MediaTab.ViewMode` — the folder drill-in, every asset flat, or folder sections. */
+type MediaViewMode = 'folder' | 'flat' | 'grouped'
+const VIEW_MODES: ReadonlyArray<{ id: MediaViewMode; title: string }> = [
+  { id: 'folder', title: 'Folders' },
+  { id: 'flat', title: 'Flat' },
+  { id: 'grouped', title: 'Grouped' }
+]
+
+/** `MediaTab.SortMode` — `dateAdded` is the manifest's own order (no createdAt field). */
+type MediaSortMode = 'dateAdded' | 'name' | 'duration' | 'type'
+const SORT_MODES: ReadonlyArray<{ id: MediaSortMode; title: string }> = [
+  { id: 'dateAdded', title: 'Date Added' },
+  { id: 'name', title: 'Name' },
+  { id: 'duration', title: 'Duration' },
+  { id: 'type', title: 'Type' }
+]
+
+/** `MediaTab.filterableTypes` — the types a media asset can actually carry. */
+const FILTER_TYPES: ReadonlyArray<{ id: string; title: string }> = [
+  { id: 'video', title: 'Video' },
+  { id: 'audio', title: 'Audio' },
+  { id: 'image', title: 'Image' },
+  { id: 'subtitle', title: 'Subtitle' }
+]
+
+/**
+ * `MediaTab.passesFilters` + `sortAndFilter` — type set, the AI-generated flag and the
+ * search name filter, then the chosen order. `dateAdded` keeps the manifest's order:
+ * the `.palmier` entry has no createdAt, so that *is* the date-added order.
+ */
+const sortAndFilter = (
+  list: MediaManifestEntry[],
+  q: string,
+  filterTypes: Set<string>,
+  filterAI: boolean,
+  sortMode: MediaSortMode
+): MediaManifestEntry[] => {
+  const filtered = list.filter((e) => {
+    const typeOk = filterTypes.size === 0 || filterTypes.has(e.type)
+    const aiOk = !filterAI || Boolean(e.generationInput)
+    const nameOk = !q || e.name.toLowerCase().includes(q)
+    return typeOk && aiOk && nameOk
+  })
+  switch (sortMode) {
+    case 'name':
+      return filtered
+        .slice()
+        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+    case 'duration':
+      return filtered.slice().sort((a, b) => b.duration - a.duration)
+    case 'type':
+      return filtered
+        .slice()
+        .sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : 0))
+    default:
+      return filtered
+  }
+}
 
 /** `AppTheme.Spacing.md` — the grid's spacing, and its padding (md each side). */
 const TILE_SPACING = 10
@@ -413,8 +473,17 @@ function MediaBrowser(): JSX.Element {
   /** `TimelineTileView`'s menu — Open / Rename / Duplicate / ─ / Delete (last refuses). */
   const [tlMenu, setTlMenu] = useState<{ x: number; y: number; timeline: Timeline } | null>(null)
   const [bgMenu, setBgMenu] = useState<{ x: number; y: number } | null>(null)
-  const [moreOpen, setMoreOpen] = useState(false)
-  const [zoomOpen, setZoomOpen] = useState(false)
+  /** The four toolbar menus — ⋯, display, sort, filter — one at a time. */
+  const [popup, setPopup] = useState<'more' | 'display' | 'sort' | 'filter' | null>(null)
+  /** `MediaTab.viewMode` — folder drill-in (default), flat library, or folder sections. */
+  const [viewMode, setViewMode] = useState<MediaViewMode>('folder')
+  /** `MediaTab.folderReturnViewMode` — flat/grouped come back when the root chip is hit. */
+  const [returnViewMode, setReturnViewMode] = useState<MediaViewMode | null>(null)
+  const [sortMode, setSortMode] = useState<MediaSortMode>('dateAdded')
+  const [filterTypes, setFilterTypes] = useState<Set<string>>(new Set())
+  const [filterAI, setFilterAI] = useState(false)
+  /** `collapsedGroupedKeys` — grouped sections folded shut ("" is the Library section). */
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
   const [renamingId, setRenamingId] = useState<string | null>(null)
   // A folder is renamed by *path* (`libraryItem` resolves folders that way, never by id),
   // and the path is known before the manifest refreshes — which is what lets `New Folder`
@@ -453,6 +522,8 @@ function MediaBrowser(): JSX.Element {
   selRef.current = sel
   /** The ordered id list (folders + assets), for the marquee's `mousemove`. */
   const orderedRef = useRef<string[]>([])
+  /** The live media-panel key handler — `mediaPanelKeys.ts` reaches it from `App.tsx`. */
+  const mediaKeysRef = useRef<(command: MediaPanelCommand) => boolean>(() => false)
   /**
    * A range/toggle click opens the source tab but `syncSelectionToActiveTab` must not
    * overwrite the selection the click just made; the active-id effect consumes this.
@@ -466,11 +537,13 @@ function MediaBrowser(): JSX.Element {
     'media-timeline-menu',
     'media-bg-menu',
     'media-more-menu',
-    'media-zoom-menu'
+    'media-zoom-menu',
+    'media-sort-menu',
+    'media-filter-menu'
   ]
 
   useEffect(() => {
-    if (!menu && !folderMenu && !tlMenu && !bgMenu && !moreOpen && !zoomOpen) return
+    if (!menu && !folderMenu && !tlMenu && !bgMenu && !popup) return
     const onDown = (e: MouseEvent): void => {
       for (const id of POPUP_IDS) {
         const el = document.getElementById(id)
@@ -480,8 +553,7 @@ function MediaBrowser(): JSX.Element {
       setFolderMenu(null)
       setTlMenu(null)
       setBgMenu(null)
-      setMoreOpen(false)
-      setZoomOpen(false)
+      setPopup(null)
     }
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return
@@ -489,8 +561,7 @@ function MediaBrowser(): JSX.Element {
       setFolderMenu(null)
       setTlMenu(null)
       setBgMenu(null)
-      setMoreOpen(false)
-      setZoomOpen(false)
+      setPopup(null)
       setRenamingId(null)
       setRenamingFolderPath(null)
     }
@@ -500,7 +571,7 @@ function MediaBrowser(): JSX.Element {
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
     }
-  }, [menu, folderMenu, tlMenu, bgMenu, moreOpen, zoomOpen])
+  }, [menu, folderMenu, tlMenu, bgMenu, popup])
 
   /**
    * `syncSelectionToActiveTab()` — the tab strip, back/forward, a close and an asset
@@ -628,14 +699,54 @@ function MediaBrowser(): JSX.Element {
     await run('organize_media', { renames: [{ item, name }] })
   }
 
-  /** `MediaTab.openFolder(id:)` — drill in (the Library chip drills out); selection prunes. */
+  /**
+   * `MediaTab.openFolder(id:)` + `navigateToFolder(_:)` — drilling in from Flat/Grouped
+   * remembers the mode so the Library chip (or `Ctrl+↑` to the root) can come back to it;
+   * a menu pick calls `setViewMode`, which drops the memory, exactly as the original.
+   */
   const openFolder = (id: string | null): void => {
     setFolderMenu(null)
     setMenu(null)
     setRenamingId(null)
     setRenamingFolderPath(null)
+    if (id !== null) {
+      if (viewMode !== 'folder') {
+        setReturnViewMode(viewMode)
+        setViewMode('folder')
+      }
+    } else if (returnViewMode) {
+      setViewMode(returnViewMode)
+      setReturnViewMode(null)
+    }
     setCurrentFolder(id)
   }
+
+  /** `MediaTab.setViewMode(_:)` — the menu's View section; a pick forgets the return mode. */
+  const chooseViewMode = (mode: MediaViewMode): void => {
+    setViewMode(mode)
+    setReturnViewMode(null)
+    setPopup(null)
+  }
+
+  /** One toolbar menu at a time, and a second click on the same button closes it. */
+  const togglePopup = (which: 'more' | 'display' | 'sort' | 'filter'): void => {
+    setMenu(null)
+    setFolderMenu(null)
+    setTlMenu(null)
+    setBgMenu(null)
+    setPopup((p) => (p === which ? null : which))
+  }
+
+  /**
+   * `navigateUp()` reaches the store directly (`Ctrl+↑`), so the return mode is restored
+   * here when that lands on the Library root.
+   */
+  useEffect(() => {
+    if (currentFolderId === null && returnViewMode) {
+      setViewMode(returnViewMode)
+      setReturnViewMode(null)
+    }
+  }, [currentFolderId, returnViewMode])
 
   /** `MediaTab.navigateUp()` — the context row has no button in the original: `⌘↑`. */
   const navigateUp = (): void => {
@@ -722,7 +833,10 @@ function MediaBrowser(): JSX.Element {
   /** `createNewFolderInCurrent` from the panel's own menu — a folder, and nothing in it. */
   const newFolder = (): void => {
     setBgMenu(null)
-    setMoreOpen(false)
+    setPopup(null)
+    // `createNewFolderInCurrent` calls `setViewMode(.folder)` so the armed rename is visible.
+    setViewMode('folder')
+    setReturnViewMode(null)
     const name = freshFolderName()
     const path = currentChildPath(name)
     setRenameDraft(name)
@@ -799,8 +913,7 @@ function MediaBrowser(): JSX.Element {
     setRenamingId(null)
     setRenamingFolderPath(null)
     setBgMenu(null)
-    setMoreOpen(false)
-    setZoomOpen(false)
+    setPopup(null)
     const ids = contextTargetIds(entry)
     setMenu({
       x: Math.min(e.clientX, window.innerWidth - 420),
@@ -818,8 +931,7 @@ function MediaBrowser(): JSX.Element {
     setRenamingFolderPath(null)
     setMenu(null)
     setBgMenu(null)
-    setMoreOpen(false)
-    setZoomOpen(false)
+    setPopup(null)
     setFolderMenu({
       x: Math.min(e.clientX, window.innerWidth - 260),
       y: Math.min(e.clientY, window.innerHeight - 140),
@@ -902,8 +1014,7 @@ function MediaBrowser(): JSX.Element {
     setMenu(null)
     setFolderMenu(null)
     setBgMenu(null)
-    setMoreOpen(false)
-    setZoomOpen(false)
+    setPopup(null)
     setTlMenu({
       x: Math.min(e.clientX, window.innerWidth - 260),
       y: Math.min(e.clientY, window.innerHeight - 170),
@@ -1021,52 +1132,121 @@ function MediaBrowser(): JSX.Element {
   }, [marqueeActive])
 
   const folders = useMemo(() => manifest?.folders ?? [], [manifest])
+  const here = currentFolderId ?? null
+  const q = query.trim().toLowerCase()
 
   /**
-   * `entries` — the assets in the folder we are standing in; a search is not scoped, it
-   * spans the whole library (`MediaTab+Search.swift` reaches `editor.searchMedia`). While
-   * it runs the grid is results only, folder tiles included or not depending on `q`.
+   * `assetsInCurrentFolder` — `sortAndFilter(editor.assetsIn(folderId:))`: the count row,
+   * the folder grid and the filter's scope all read it.
+   */
+  const assetsInCurrentFolder = useMemo(
+    () =>
+      sortAndFilter(
+        (manifest?.entries ?? []).filter((e) => (e.folderId ?? null) === here),
+        q,
+        filterTypes,
+        filterAI,
+        sortMode
+      ),
+    [manifest, here, q, filterTypes, filterAI, sortMode]
+  )
+
+  /** `timelinesInCurrentFolder` — the folder's timelines, name-filtered by the query. */
+  const timelinesInCurrentFolder = useMemo(
+    () =>
+      (snapshot?.doc.timelines ?? []).filter(
+        (t) => (t.folderId ?? null) === here && (!q || t.name.toLowerCase().includes(q))
+      ),
+    [snapshot, here, q]
+  )
+
+  /**
+   * `entries` — what the Files grid draws. In folder mode that is the folder we stand in;
+   * `flat` and `grouped` reach the whole library (`sortAndFilter(editor.mediaAssets)`), and
+   * a search is never scoped (`MediaTab+Search.swift`). Filters and the sort apply either way.
    */
   const entries = useMemo(() => {
-    const list = manifest?.entries ?? []
-    const q = query.trim().toLowerCase()
-    if (q) return list.filter((e) => e.name.toLowerCase().includes(q))
-    const here = currentFolderId ?? null
-    return list.filter((e) => (e.folderId ?? null) === here)
-  }, [manifest, query, currentFolderId])
+    const all = manifest?.entries ?? []
+    const base = viewMode === 'folder' && !q ? all.filter((e) => (e.folderId ?? null) === here) : all
+    return sortAndFilter(base, q, filterTypes, filterAI, sortMode)
+  }, [manifest, here, q, viewMode, filterTypes, filterAI, sortMode])
 
   /**
-   * `timelinesInCurrentFolder` vs `searchFilteredTimelines(editor.timelines)` — the grid
-   * scopes timelines to the folder we stand in (`filteredTimelines(in:)`), while the search
-   * results reach every timeline in the library, name-filtered.
+   * `timelinesInCurrentFolder` vs `searchFilteredTimelines(editor.timelines)` — folder mode
+   * scopes timelines to the folder we stand in (`filteredTimelines(in:)`); flat, grouped and
+   * the search results reach every timeline in the library, name-filtered.
    */
   const timelines = useMemo(() => {
-    const list = snapshot?.doc.timelines ?? []
-    const q = query.trim().toLowerCase()
-    if (q) return list.filter((t) => t.name.toLowerCase().includes(q))
-    const here = currentFolderId ?? null
-    return list.filter((t) => (t.folderId ?? null) === here)
-  }, [snapshot, query, currentFolderId])
+    const all = snapshot?.doc.timelines ?? []
+    const base = viewMode === 'folder' && !q ? all.filter((t) => (t.folderId ?? null) === here) : all
+    return q ? base.filter((t) => t.name.toLowerCase().includes(q)) : base
+  }, [snapshot, here, q, viewMode])
 
   /** `mediaPanelOrderedItemIds` — subfolders first, case-insensitive name, then assets. */
   const childFolders = useMemo(() => {
-    const here = currentFolderId ?? null
     return folders
       .filter((f) => (f.parentFolderId ?? null) === here)
       .slice()
       .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
-  }, [folders, currentFolderId])
+  }, [folders, here])
+
+  /**
+   * `groupedGridView`'s sections: the Library root only when it has cells, then every folder
+   * by full path (parents before children, siblings clustered), each with its timelines and
+   * filtered assets. Empty folders still get a section — the original draws "Empty" in it.
+   */
+  const groupedSections = useMemo(() => {
+    const bucket = new Map<string | null, MediaManifestEntry[]>()
+    for (const e of manifest?.entries ?? []) {
+      const key = e.folderId ?? null
+      const list = bucket.get(key)
+      if (list) list.push(e)
+      else bucket.set(key, [e])
+    }
+    const allTimelines = snapshot?.doc.timelines ?? []
+    const rootAssets = sortAndFilter(bucket.get(null) ?? [], q, filterTypes, filterAI, sortMode)
+    const rootTimelines = allTimelines.filter((t) => (t.folderId ?? null) === null)
+    const out: Array<{
+      key: string
+      title: string
+      folderId: string | null
+      timelines: Timeline[]
+      assets: MediaManifestEntry[]
+    }> = []
+    if (rootAssets.length || rootTimelines.length) {
+      out.push({
+        key: '',
+        title: t('Library'),
+        folderId: null,
+        timelines: rootTimelines,
+        assets: rootAssets
+      })
+    }
+    const ordered = folders
+      .map((f) => ({ f, path: folderPathOf(folders, f.id) }))
+      .sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()))
+    for (const { f, path } of ordered) {
+      out.push({
+        key: f.id,
+        title: path.split('/').join(' / '),
+        folderId: f.id,
+        timelines: allTimelines.filter((t) => t.folderId === f.id),
+        assets: sortAndFilter(bucket.get(f.id) ?? [], q, filterTypes, filterAI, sortMode)
+      })
+    }
+    return out
+  }, [manifest, snapshot, folders, q, filterTypes, filterAI, sortMode])
 
   /**
    * The ordered id list `selectMediaPanelItem` walks and the marquee collects — folder
    * tiles are items too (Swift's `mediaPanelOrderedItemIds` covers them), so a folder sits
-   * between the Library's other tiles in a Shift range. The original's cell order runs
-   * folders → timelines → assets; a search swaps in `searchOrderedItemIds` instead —
-   * Spoken → Timelines → Files with duplicates folded out, and a collapsed section
-   * contributing nothing (only Spoken can collapse here; Moments has no hits).
+   * between the Library's other tiles in a Shift range. Folder mode runs folders → timelines
+   * → assets; flat drops the folders; grouped flattens every uncollapsed section in order;
+   * a search swaps in `searchOrderedItemIds` — Spoken → Timelines → Files with duplicates
+   * folded out, and a collapsed section contributing nothing.
    */
   const orderedIds = useMemo(() => {
-    if (query.trim()) {
+    if (q) {
       const out: string[] = []
       const seen = new Set<string>()
       const push = (id: string): void => {
@@ -1080,8 +1260,17 @@ function MediaBrowser(): JSX.Element {
       for (const e of entries) push(e.id)
       return out
     }
+    if (viewMode === 'flat') return [...timelines.map((t) => t.id), ...entries.map((e) => e.id)]
+    if (viewMode === 'grouped') {
+      const out: string[] = []
+      for (const section of groupedSections) {
+        if (collapsedGroups.has(section.key)) continue
+        out.push(...section.timelines.map((t) => t.id), ...section.assets.map((e) => e.id))
+      }
+      return out
+    }
     return [...childFolders.map((f) => f.id), ...timelines.map((t) => t.id), ...entries.map((e) => e.id)]
-  }, [childFolders, timelines, entries, query, spokenHits, collapsedSearch])
+  }, [childFolders, timelines, entries, q, spokenHits, collapsedSearch, viewMode, groupedSections, collapsedGroups])
 
   orderedRef.current = orderedIds
   const idSet = useMemo(() => new Set(orderedIds), [orderedIds])
@@ -1134,25 +1323,17 @@ function MediaBrowser(): JSX.Element {
     setAnchor((a) => (a && !idSet.has(a) ? null : a))
   }, [idSet])
 
-  /**
-   * One `import_media` per path — the Import button and a drop from Explorer both share it,
-   * and both land in the folder we are standing in (null at Library, `MediaTab`'s import
-   * destination is wherever it is browsing).
-   */
-  const importPaths = async (paths: string[]): Promise<void> => {
-    await importMediaPaths(paths, currentFolderId ? folderPathOf(folders, currentFolderId) : null)
-  }
-
   const importFiles = async (): Promise<void> => {
     await importMediaDialog()
   }
 
   /**
    * `MediaTab.handlePanelFinderDrop` — files dropped anywhere on the browser are imported
-   * into the folder being browsed (`importPaths`). A drag that carries no paths (the panel's
-   * own tiles, or a payload without `File.path`) is left to the other handlers.
+   * into the folder being browsed; a grouped section overrides the destination with its own
+   * folder (`groupedSection`'s `.onDrop`). A drag that carries no paths (the panel's own
+   * tiles, or a payload without `File.path`) is left to the other handlers.
    */
-  const importDropped = (files: FileList | null): void => {
+  const importDropped = (files: FileList | null, into?: string | null): void => {
     const list = Array.from(files ?? [])
     if (!list.length) return
     const paths = list.map(droppedPath).filter((p) => p.length > 0)
@@ -1160,7 +1341,9 @@ function MediaBrowser(): JSX.Element {
       useStore.getState().notify(t('Could not read the dropped file path.'), true)
       return
     }
-    void importPaths(paths)
+    // `into` is a folder path for a drop on one grouped section; the panel-wide drop
+    // lands in the folder being browsed (`MediaTab.handlePanelFinderDrop`).
+    void importMediaPaths(paths, into !== undefined ? into : currentFolderId ? folderPathOf(folders, currentFolderId) : null)
   }
 
   const addToTimeline = (entry: MediaManifestEntry): void => {
@@ -1173,7 +1356,7 @@ function MediaBrowser(): JSX.Element {
 
   /** `organizeWithAgent()` — the original's prompt verbatim, on a fresh draft. */
   const organizeWithAgent = (): void => {
-    setMoreOpen(false)
+    setPopup(null)
     const s = useStore.getState()
     s.setDraft(
       'Organize my media library. Review the assets, group related ones into clearly named ' +
@@ -1220,8 +1403,7 @@ function MediaBrowser(): JSX.Element {
     e.preventDefault()
     setMenu(null)
     setFolderMenu(null)
-    setMoreOpen(false)
-    setZoomOpen(false)
+    setPopup(null)
     setBgMenu({ x: Math.min(e.clientX, window.innerWidth - 340), y: Math.min(e.clientY, window.innerHeight - 130) })
   }
 
@@ -1242,6 +1424,75 @@ function MediaBrowser(): JSX.Element {
   const nameChars = Math.max(8, Math.floor((tileW - 14) / 5.4))
 
   /**
+   * `EditorWindowController`'s media-panel key set: arrows walk
+   * `mediaPanelOrderedItemIds` by `mediaPanelColumnCount`, Return opens a lone selected
+   * folder, ⌘A takes every visible item. The browser owns the selection, so the
+   * window-level handler reaches it through `mediaPanelKeys.ts`.
+   */
+  const handleMediaKey = (command: MediaPanelCommand): boolean => {
+    if (command === 'clear') {
+      // `EditorWindowController.handlePanelFocus` — focusing the timeline pane drops the
+      // media panel's own selection.
+      if (!sel.length) return false
+      setSel([])
+      setAnchor(null)
+      return true
+    }
+    if (command === 'selectAll') {
+      if (!orderedIds.length) return false
+      setSel(orderedIds)
+      setAnchor(orderedIds[0] ?? null)
+      return true
+    }
+    if (command === 'open') {
+      if (sel.length !== 1) return false
+      const id = sel[0]
+      if (!folders.some((f) => f.id === id)) return false
+      openFolder(id)
+      return true
+    }
+    if (!orderedIds.length) return false
+    const step =
+      command === 'left' ? -1 : command === 'right' ? 1 : command === 'up' ? -cols : cols
+    const selected = new Set(sel)
+    let index = -1
+    for (let i = orderedIds.length - 1; i >= 0; i--) {
+      if (selected.has(orderedIds[i])) {
+        index = i
+        break
+      }
+    }
+    let next: string
+    if (index >= 0) {
+      const target = Math.max(0, Math.min(orderedIds.length - 1, index + step))
+      if (target === index) return false
+      next = orderedIds[target]
+    } else {
+      // `MediaSelectionDirection.startsFromEnd` — ←/↑ start at the last item.
+      next =
+        command === 'left' || command === 'up'
+          ? orderedIds[orderedIds.length - 1]
+          : orderedIds[0]
+    }
+    selectTile(next, 'replacing')
+    // `selectMediaPanelItem` also previews an asset and scrolls the target into view.
+    if (manifest?.entries.some((e) => e.id === next)) {
+      useStore.getState().openPreviewTab(next, 0, true)
+    }
+    const node = gridRef.current?.querySelector(
+      `[data-asset="${CSS.escape(next)}"], [data-folder="${CSS.escape(next)}"], [data-timeline="${CSS.escape(next)}"]`
+    )
+    node?.scrollIntoView({ block: 'nearest' })
+    return true
+  }
+  mediaKeysRef.current = handleMediaKey
+
+  useEffect(() => {
+    setMediaPanelCommandHandler((command) => mediaKeysRef.current(command))
+    return () => setMediaPanelCommandHandler(null)
+  }, [])
+
+  /**
    * `MediaTab.showsEmptyState` — the *library's* emptiness: no assets and no folders
    * (timelines don't count). It outranks a search, so the plate belongs to an empty
    * library only; a query that misses says so inside the results view instead. An empty
@@ -1254,20 +1505,11 @@ function MediaBrowser(): JSX.Element {
    * folder-scoped while the results themselves span the library, exactly as the original.
    */
   const visibleCount = useMemo(() => {
-    const here = currentFolderId ?? null
-    const q = query.trim().toLowerCase()
-    if (!q) return folderChildCount.get(here ?? '__root__') ?? 0
     const sub = folders.filter(
-      (f) => (f.parentFolderId ?? null) === here && f.name.toLowerCase().includes(q)
+      (f) => (f.parentFolderId ?? null) === here && (!q || f.name.toLowerCase().includes(q))
     ).length
-    const tls = (snapshot?.doc.timelines ?? []).filter(
-      (t) => (t.folderId ?? null) === here && t.name.toLowerCase().includes(q)
-    ).length
-    const as = (manifest?.entries ?? []).filter(
-      (e) => (e.folderId ?? null) === here && e.name.toLowerCase().includes(q)
-    ).length
-    return sub + tls + as
-  }, [folderChildCount, currentFolderId, query, folders, snapshot, manifest])
+    return sub + timelinesInCurrentFolder.length + assetsInCurrentFolder.length
+  }, [folders, here, q, timelinesInCurrentFolder, assetsInCurrentFolder])
 
   /**
    * `TimelineTileView` — the cell kind between folders and assets: poster or the
@@ -1565,17 +1807,12 @@ function MediaBrowser(): JSX.Element {
             <button
               className="btn icon"
               aria-label={t('More media actions')}
-              aria-expanded={moreOpen}
-              onClick={() => {
-                setMenu(null)
-                setBgMenu(null)
-                setZoomOpen(false)
-                setMoreOpen((v) => !v)
-              }}
+              aria-expanded={popup === 'more'}
+              onClick={() => togglePopup('more')}
             >
               ⋯
             </button>
-            {moreOpen && (
+            {popup === 'more' && (
               <div id="media-more-menu" className="ctx-menu pop-menu" role="menu">
                 <button className="ctx-item" onClick={newFolder}>
                   {t('New Folder')}
@@ -1583,7 +1820,7 @@ function MediaBrowser(): JSX.Element {
                 <button
                   className="ctx-item"
                   onClick={() => {
-                    setMoreOpen(false)
+                    setPopup(null)
                     setMatteOpen(true)
                   }}
                 >
@@ -1613,30 +1850,37 @@ function MediaBrowser(): JSX.Element {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        {/* The original's zoom `ToolbarMenu`: four `ThumbnailPreset` sizes. */}
+        {/* `displayControls` — View modes then `ThumbnailPreset` sizes, one menu. */}
         <div className="pop-wrap">
           <button
             className="btn icon"
-            aria-label={t('Thumbnail size')}
-            aria-expanded={zoomOpen}
-            onClick={() => {
-              setMenu(null)
-              setBgMenu(null)
-              setMoreOpen(false)
-              setZoomOpen((v) => !v)
-            }}
+            aria-label={t('View')}
+            aria-expanded={popup === 'display'}
+            onClick={() => togglePopup('display')}
           >
             ▦
           </button>
-          {zoomOpen && (
+          {popup === 'display' && (
             <div id="media-zoom-menu" className="ctx-menu pop-menu" role="menu">
+              <div className="ctx-label">{t('View')}</div>
+              {VIEW_MODES.map((mode) => (
+                <button
+                  key={mode.id}
+                  className="ctx-item"
+                  onClick={() => chooseViewMode(mode.id)}
+                >
+                  {viewMode === mode.id ? `✓ ${t(mode.title)}` : t(mode.title)}
+                </button>
+              ))}
+              <div className="ctx-sep" />
+              <div className="ctx-label">{t('Thumbnail Size')}</div>
               {TILE_PRESETS.map((p) => (
                 <button
                   key={p.id}
                   className="ctx-item"
                   onClick={() => {
                     setThumb(p.size)
-                    setZoomOpen(false)
+                    setPopup(null)
                   }}
                 >
                   {thumb === p.size ? `✓ ${t(p.title)}` : t(p.title)}
@@ -1645,40 +1889,127 @@ function MediaBrowser(): JSX.Element {
             </div>
           )}
         </div>
-      </div>
-      {/* `MediaTab.contextBar` — the breadcrumb (Library › … › leaf) and the item count. */}
-      <div className="media-context">
-        <div className="mc-crumbs">
-          {crumbs.map((c, i) => {
-            const chipPath = c.id ? folderPathOf(folders, c.id) : ''
-            const over = dropPath !== null && dropPath === chipPath
-            return (
-              <span key={c.id ?? '__root__'} className="mc-slot">
-                {i > 0 && (
-                  <span className="mc-sep" aria-hidden="true">
-                    ›
-                  </span>
-                )}
+        {/* `SortMode.allCases` — Date Added is the manifest order, the original's default. */}
+        <div className="pop-wrap">
+          <button
+            className="btn icon"
+            aria-label={t('Sort')}
+            aria-expanded={popup === 'sort'}
+            onClick={() => togglePopup('sort')}
+          >
+            ⇅
+          </button>
+          {popup === 'sort' && (
+            <div id="media-sort-menu" className="ctx-menu pop-menu" role="menu">
+              {SORT_MODES.map((mode) => (
                 <button
-                  className={`mc-chip${i === crumbs.length - 1 ? ' leaf' : ''}${over ? ' over' : ''}`}
-                  title={chipPath || t('Library')}
-                  onClick={() => openFolder(c.id)}
-                  onDragOver={(e) => onFolderOver(e, chipPath)}
-                  onDragLeave={(e) => onFolderLeave(e, chipPath)}
-                  onDrop={(e) => onFolderDrop(e, chipPath)}
+                  key={mode.id}
+                  className="ctx-item"
+                  onClick={() => {
+                    setSortMode(mode.id)
+                    setPopup(null)
+                  }}
                 >
-                  {c.name}
+                  {sortMode === mode.id ? `✓ ${t(mode.title)}` : t(mode.title)}
                 </button>
-              </span>
-            )
-          })}
+              ))}
+            </div>
+          )}
         </div>
+        {/* The filter menu turns accent when a type or the AI flag is active. */}
+        <div className="pop-wrap">
+          <button
+            className={`btn icon media-filter${filterTypes.size || filterAI ? ' on' : ''}`}
+            aria-label={t('Filter')}
+            aria-expanded={popup === 'filter'}
+            onClick={() => togglePopup('filter')}
+          >
+            ☰
+          </button>
+          {popup === 'filter' && (
+            <div id="media-filter-menu" className="ctx-menu pop-menu" role="menu">
+              {FILTER_TYPES.map((type) => (
+                <button
+                  key={type.id}
+                  className="ctx-item"
+                  onClick={() => {
+                    setFilterTypes((prev) => {
+                      const next = new Set(prev)
+                      if (next.has(type.id)) next.delete(type.id)
+                      else next.add(type.id)
+                      return next
+                    })
+                    setPopup(null)
+                  }}
+                >
+                  {filterTypes.has(type.id) ? `✓ ${t(type.title)}` : t(type.title)}
+                </button>
+              ))}
+              <div className="ctx-sep" />
+              <button
+                className="ctx-item"
+                onClick={() => {
+                  setFilterAI((v) => !v)
+                  setPopup(null)
+                }}
+              >
+                {filterAI ? `✓ ${t('AI Generated')}` : t('AI Generated')}
+              </button>
+              <div className="ctx-sep" />
+              <button
+                className="ctx-item"
+                onClick={() => {
+                  setFilterTypes(new Set())
+                  setFilterAI(false)
+                  setPopup(null)
+                }}
+              >
+                {t('Clear Filters')}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      {/* `MediaTab.contextBar` — the breadcrumb (Library › … › leaf) in folder mode, the
+          view-mode title in Flat/Grouped, and the folder-scoped item count either way. */}
+      <div className="media-context">
+        {viewMode === 'folder' ? (
+          <div className="mc-crumbs">
+            {crumbs.map((c, i) => {
+              const chipPath = c.id ? folderPathOf(folders, c.id) : ''
+              const over = dropPath !== null && dropPath === chipPath
+              return (
+                <span key={c.id ?? '__root__'} className="mc-slot">
+                  {i > 0 && (
+                    <span className="mc-sep" aria-hidden="true">
+                      ›
+                    </span>
+                  )}
+                  <button
+                    className={`mc-chip${i === crumbs.length - 1 ? ' leaf' : ''}${over ? ' over' : ''}`}
+                    title={chipPath || t('Library')}
+                    onClick={() => openFolder(c.id)}
+                    onDragOver={(e) => onFolderOver(e, chipPath)}
+                    onDragLeave={(e) => onFolderLeave(e, chipPath)}
+                    onDrop={(e) => onFolderDrop(e, chipPath)}
+                  >
+                    {c.name}
+                  </button>
+                </span>
+              )
+            })}
+          </div>
+        ) : (
+          <span className="mc-mode">{t(viewMode === 'flat' ? 'Flat' : 'Grouped')}</span>
+        )}
         <span className="mc-count">
           {visibleCount} item{visibleCount === 1 ? '' : 's'}
         </span>
       </div>
       <div
-        className={`media-grid${searching ? ' searching' : ''}`}
+        className={`media-grid${searching ? ' searching' : ''}${
+          !searching && viewMode === 'grouped' ? ' grouped' : ''
+        }`}
         ref={gridRef}
         onMouseDown={onGridMouseDown}
         onContextMenu={onBgContext}
@@ -1691,6 +2022,7 @@ function MediaBrowser(): JSX.Element {
           </div>
         )}
         {!searching &&
+          viewMode === 'folder' &&
           childFolders.map((f) => {
             const path = folderPathOf(folders, f.id)
             const count = folderChildCount.get(f.id) ?? 0
@@ -1761,6 +2093,96 @@ function MediaBrowser(): JSX.Element {
               </div>
             )
           })}
+        {/* `groupedGridView` — folder sections, root = Library, each foldable; a folder
+            title opens that folder (and Flat/Grouped come back via the Library chip). */}
+        {!searching && viewMode === 'grouped' && (
+          <div className="mg-list">
+            {groupedSections.map((section) => {
+              const collapsed = collapsedGroups.has(section.key)
+              // `groupedSection`'s `.onDrop(of: [.fileURL, .text], into: folderId)` — the
+              // whole section is a drop target: app payloads move, Explorer files import.
+              const sectionPath = section.folderId ? folderPathOf(folders, section.folderId) : ''
+              const over = dropPath !== null && dropPath === sectionPath
+              return (
+                <div
+                  className="mg-section"
+                  key={section.key || '__root__'}
+                  data-group={section.key}
+                  data-drop={over || undefined}
+                  onDragOver={(e) => {
+                    if (e.dataTransfer.types.includes('Files')) {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      e.dataTransfer.dropEffect = 'copy'
+                      setDropPath((p) => (p === sectionPath ? p : sectionPath))
+                      return
+                    }
+                    onFolderOver(e, sectionPath)
+                  }}
+                  onDragLeave={(e) => onFolderLeave(e, sectionPath)}
+                  onDrop={(e) => {
+                    if (e.dataTransfer.files?.length) {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setDropPath(null)
+                      importDropped(e.dataTransfer.files, sectionPath || null)
+                      return
+                    }
+                    onFolderDrop(e, sectionPath)
+                  }}
+                >
+                  <div className="mg-head">
+                    <button
+                      className="mg-chev"
+                      aria-expanded={!collapsed}
+                      title={t(collapsed ? 'Expand' : 'Collapse')}
+                      onClick={() =>
+                        setCollapsedGroups((prev) => {
+                          const next = new Set(prev)
+                          if (next.has(section.key)) next.delete(section.key)
+                          else next.add(section.key)
+                          return next
+                        })
+                      }
+                    >
+                      {collapsed ? '▸' : '▾'}
+                    </button>
+                    {section.folderId ? (
+                      <button
+                        className="mg-title"
+                        title={`${t('Open')} ${section.title}`}
+                        onClick={() => openFolder(section.folderId)}
+                      >
+                        <svg className="mg-folder" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M3 6.6A1.6 1.6 0 0 1 4.6 5h4.36c.4 0 .78.16 1.06.44l1.06 1.06c.28.28.66.44 1.06.44H19.4A1.6 1.6 0 0 1 21 8.54v8.86A1.6 1.6 0 0 1 19.4 19H4.6A1.6 1.6 0 0 1 3 17.4z" />
+                        </svg>
+                        {section.title}
+                      </button>
+                    ) : (
+                      <span className="mg-title">{section.title}</span>
+                    )}
+                    <span className="mg-count">
+                      {section.timelines.length + section.assets.length}
+                    </span>
+                  </div>
+                  {!collapsed && (
+                    <>
+                      <div className="mg-divider" />
+                      {section.assets.length === 0 && section.timelines.length === 0 ? (
+                        <div className="mg-empty">{t('Empty')}</div>
+                      ) : (
+                        <div className="mg-grid">
+                          {section.timelines.map(timelineTile)}
+                          {section.assets.map(assetTile)}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
         {/* `searchResults` — the sectioned view: Spoken (collapsible), Timelines, Files.
             Moments stays absent until this build has a visual index to fill it; the
             section order and the deduped walk are `searchOrderedItemIds`. */}
@@ -1769,9 +2191,9 @@ function MediaBrowser(): JSX.Element {
         {searching && timelines.length > 0 && (
           searchHeader('Timelines', <FilmStackGlyph className="ms-ic" />, timelines.length)
         )}
-        {timelines.map(timelineTile)}
+        {(searching || viewMode !== 'grouped') && timelines.map(timelineTile)}
         {searching && entries.length > 0 && searchHeader('Files', <DocGlyph />, entries.length)}
-        {entries.map(assetTile)}
+        {(searching || viewMode !== 'grouped') && entries.map(assetTile)}
         {searching && !spokenHits.length && !timelines.length && !entries.length && (
           <div className="ms-none">No matches for “{query.trim()}”</div>
         )}
