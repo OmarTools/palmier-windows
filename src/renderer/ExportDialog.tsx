@@ -10,9 +10,10 @@
  * Submitting opens a save dialog first and then queues `export_project`, the same tool
  * the agent calls, so a click and an MCP request produce identical jobs.
  *
- * Port deviations (see README): no HEVC 10-bit HDR codec and no FCPXML version picker —
- * neither has an `export_project` argument, and this port's FCPXML writer is fixed at
- * `version="1.9"`.
+ * Deviation (see README): the HEVC 10-bit HDR encode runs through FFmpeg (`libx265`
+ * Main10 plus a zscale SDR->BT.2020 HLG conversion) because this port has no
+ * AVAssetWriter, so its bitrate/grain handling differs slightly from the original's
+ * VideoToolbox encode while the colour pipeline stays the same.
  */
 import { useEffect, useState } from 'react'
 import type { AppPaths, ExportJobRow, PalmierSummary } from '@shared/api'
@@ -23,7 +24,8 @@ import { t as tx } from './i18n'
 type Destination = 'video' | 'timeline' | 'palmier'
 type TimelineFormat = 'xml' | 'fcpxml'
 type FcpxmlTarget = 'resolve' | 'fcp'
-type Codec = 'H.264' | 'H.265' | 'ProRes'
+type FcpxmlVersion = '1.10' | '1.11' | '1.12' | '1.13' | '1.14'
+type Codec = 'H.264' | 'H.265' | 'ProRes' | 'HEVC 10-bit HDR'
 type Resolution = '720p' | '1080p' | '2K' | '4K' | 'Match Timeline'
 
 const DESTINATIONS: { id: Destination; label: string }[] = [
@@ -32,7 +34,7 @@ const DESTINATIONS: { id: Destination; label: string }[] = [
   { id: 'palmier', label: 'Palmier Project' }
 ]
 
-const CODECS: Codec[] = ['H.264', 'H.265', 'ProRes']
+const CODECS: Codec[] = ['H.264', 'H.265', 'ProRes', 'HEVC 10-bit HDR']
 const RESOLUTIONS: Resolution[] = ['720p', '1080p', '2K', '4K', 'Match Timeline']
 
 /** `ExportResolution.shortSidePixels` — the side scaled to, before aspect is reapplied. */
@@ -40,11 +42,16 @@ const SHORT_SIDE: Record<string, number> = { '720p': 720, '1080p': 1080, '2K': 1
 const CONTAINER: Record<Codec, string> = {
   'H.264': 'MPEG-4 (.mp4)',
   'H.265': 'MPEG-4 (.mp4)',
-  ProRes: 'QuickTime (.mov)'
+  ProRes: 'QuickTime (.mov)',
+  'HEVC 10-bit HDR': 'QuickTime (.mov)'
 }
-const FILE_EXT: Record<Codec, string> = { 'H.264': 'mp4', 'H.265': 'mp4', ProRes: 'mov' }
-/** `ExportView.estimatedFileSize` — bytes per second per megapixel of output. */
-const BYTES_PER_SEC_PER_MP: Record<Codec, number> = { 'H.264': 0.63e6, 'H.265': 0.32e6, ProRes: 9.0e6 }
+const FILE_EXT: Record<Codec, string> = {
+  'H.264': 'mp4', 'H.265': 'mp4', ProRes: 'mov', 'HEVC 10-bit HDR': 'mov'
+}
+/** `ExportView.estimatedFileSize` - bytes per second per megapixel of output. */
+const BYTES_PER_SEC_PER_MP: Record<Codec, number> = {
+  'H.264': 0.63e6, 'H.265': 0.32e6, ProRes: 9.0e6, 'HEVC 10-bit HDR': 0.45e6
+}
 
 /** `TimelineExportFormat` — label, extension, the "v4" tag XMEML carries, blurb, compatibility. */
 const FORMATS: Record<TimelineFormat, { label: string; ext: string; version: string; summary: string; compatibility: string }> = {
@@ -70,6 +77,15 @@ const FORMATS: Record<TimelineFormat, { label: string; ext: string; version: str
 const TARGETS: { id: FcpxmlTarget; name: string }[] = [
   { id: 'resolve', name: 'DaVinci Resolve' },
   { id: 'fcp', name: 'Final Cut Pro' }
+]
+
+/** `FCPXMLVersion.compatibilityNote` - 1.10 is the broadest, higher needs newer apps. */
+const FCPXML_VERSIONS: { id: FcpxmlVersion; note: string }[] = [
+  { id: '1.10', note: 'DaVinci Resolve 18+, Final Cut Pro 10.6+' },
+  { id: '1.11', note: 'DaVinci Resolve 21+, Final Cut Pro 10.7+' },
+  { id: '1.12', note: 'DaVinci Resolve 21+, Final Cut Pro 10.8+' },
+  { id: '1.13', note: 'DaVinci Resolve 21+, Final Cut Pro 11+' },
+  { id: '1.14', note: 'DaVinci Resolve 21+, Final Cut Pro 12+' }
 ]
 
 const RUNNING = new Set(['waiting', 'queued', 'preparing', 'exporting', 'canceling'])
@@ -252,6 +268,7 @@ export function ExportDialog(): JSX.Element | null {
   const [destination, setDestination] = useState<Destination>('video')
   const [format, setFormat] = useState<TimelineFormat>('fcpxml')
   const [target, setTarget] = useState<FcpxmlTarget>('resolve')
+  const [fcpxmlVersion, setFcpxmlVersion] = useState<FcpxmlVersion>('1.10')
   const [codec, setCodec] = useState<Codec>('H.264')
   const [resolution, setResolution] = useState<Resolution>('Match Timeline')
   const [timelineId, setTimelineId] = useState<string>('')
@@ -272,6 +289,7 @@ export function ExportDialog(): JSX.Element | null {
     setDestination('video')
     setFormat('fcpxml')
     setTarget('resolve')
+    setFcpxmlVersion('1.10')
     setCodec('H.264')
     setResolution('Match Timeline')
     setTimelineId(useStore.getState().activeTimelineId ?? '')
@@ -367,7 +385,7 @@ export function ExportDialog(): JSX.Element | null {
         : exportTimeline.name || 'Timeline'
     const filterName =
       destination === 'video'
-        ? (codec === 'ProRes' ? 'QuickTime Movie' : 'MPEG-4 Video')
+        ? (codec === 'ProRes' || codec === 'HEVC 10-bit HDR' ? 'QuickTime Movie' : 'MPEG-4 Video')
         : destination === 'timeline'
           ? (format === 'xml' ? 'XML' : 'FCPXML')
           : 'Palmier Project'
@@ -386,7 +404,10 @@ export function ExportDialog(): JSX.Element | null {
       args.codec = codec
       args.resolution = resolution
     }
-    if (destination === 'timeline' && format === 'fcpxml') args.fcpxmlTarget = target
+    if (destination === 'timeline' && format === 'fcpxml') {
+      args.fcpxmlTarget = target
+      args.fcpxmlVersion = fcpxmlVersion
+    }
 
     setSubmitting(true)
     const res = await window.palmier.invokeTool('export_project', args)
@@ -418,7 +439,7 @@ export function ExportDialog(): JSX.Element | null {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, destination, format, target, codec, resolution, timelineId, submitting, paths])
+  }, [open, destination, format, target, fcpxmlVersion, codec, resolution, timelineId, submitting, paths])
 
   if (!open) return null
 
@@ -550,7 +571,16 @@ export function ExportDialog(): JSX.Element | null {
                               {TARGETS.map((t) => <option key={t.id} value={t.id}>{tx(t.name)}</option>)}
                             </select>
                             {tx('Version')}
-                            <b className="ex-fcpxml-version">1.9</b>
+                            <select
+                              className="ex-select sm"
+                              value={fcpxmlVersion}
+                              onChange={(e) => setFcpxmlVersion(e.target.value as FcpxmlVersion)}
+                            >
+                              {FCPXML_VERSIONS.map((v) => <option key={v.id} value={v.id}>{v.id}</option>)}
+                            </select>
+                            <span className="ex-fcpxml-note">
+                              {tx(FCPXML_VERSIONS.find((v) => v.id === fcpxmlVersion)?.note ?? '')}
+                            </span>
                           </span>
                         )}
                       </span>

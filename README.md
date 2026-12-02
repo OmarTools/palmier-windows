@@ -209,6 +209,7 @@ OpenAI-compatible server — no network, no key — asserting all 50 tool schema
 | `node tmp/text-layer-e2e.mjs` | **exact static-text export**: a 640 × 360 scratch project with one heavily styled static clip (uppercase, tracking, underline, shadow blur, rounded background, 7° rotation) plans with **zero** drawtext approximation warnings, renders `tmp/text-layer.mp4`, and frame 30 matches the live preview capture at **SSIM 0.986 / PSNR 32.1 dB** after scaling the 960 px capture to project size; then proves the fallbacks still warn (animated preset → `TEXT ANIMATION IS NOT EXPORTED`, footage fill → unsupported) — 28 checks |
 | `node tmp/wo4-verify.mjs` | **Phase-1 blockers battery** (own scratch project, restored + removed at the end): `capture_frame`/`inspect_timeline` answer in milliseconds (framebridge broadcasts to every window — Home no longer eats frame requests), `inspect_timeline depth:"full"` returns the complete serialized timeline, `resources/read palmier://tools` carries all 50 tool schemas, auto-created tracks land behind existing visuals with the index echoed, `dryRun` plans a 40-cue project with `graphChars > 45k` (> the old 32k `CreateProcess` limit) plus the counted animation warning and **no** rounded-edge warning, `wait:true` renders it end-to-end (no `ENAMETOOLONG`), and `range:{30,90}` exports exactly 2 s — 27 checks |
 | `node tmp/wo4-ui-preflight.mjs` | **Export sheet pre-flight**: opens the sheet over the live project, verifies the dryRun warnings strip (`.ex-preflight`) lists the same approximations as the MCP plan **above** the Export button, screenshots `tmp/wo4-preflight.png` |
+| `node tmp/gaps-live.mjs` | **remaining Swift-parity gaps** (own scratch project + fixtures, editor switch checked, cleanup in `finally`): Ctrl+scroll pans ~50 px per notch while a small pixel-delta pinch still zooms, Inspector tabs (Video/Adjust, Content/Animate, crop exit, text selection switch-back), Alt-drag duplicate ghost + unlinked clone + one undo, Shift+edge ripple trim across linked partners and followers with marker open/close, one-frame clamp and one `Ripple Trim` undo, Ctrl+drop ripple insert from a media tile and an Explorer file with one undo each, FCPXML `version="1.10"`/`"1.14"`/default/invalid rejection, HEVC 10-bit HDR `.mov` (`Main 10`, `yuv420p10le`, `bt2020nc/bt2020/arib-std-b67`, white YAVG 616), `.mp4` refusal, and the Export sheet's codec + 1.10–1.14 version pickers — 93 checks |
 
 Latest results: all four transitions and all fade cases sit **at the noise baseline**
 (Δ 1.2–4.4 vs. control 2.3–2.5), exports clean (`warnings(0)`).
@@ -455,10 +456,15 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
   status icon, progress, cancel / reveal / dismiss, Clear Finished). It submits through
   `export_project`, so a click and an MCP request queue identical jobs, and it reads the same
   `ExportQueue` the tool reads — the rows just carry two extra fields Swift's sheet gets
-  in-process (`createdAt`, `source`); `manage_exports` output itself is unchanged. Deviations
-  inside it: no **HEVC 10-bit HDR** codec and no **FCPXML version picker** (neither has an
-  `export_project` argument in this build — the FCPXML writer is fixed at `version="1.9"`,
-  which the sheet states), and completion is announced by a **top-right notification toast**
+  in-process (`createdAt`, `source`); `manage_exports` output itself is unchanged. The
+  **FCPXML version picker** offers Swift's 1.10–1.14 allow-list (default 1.10) and passes it
+  through `export_project`'s `fcpxmlVersion`; only the document's `version` attribute changes.
+  **HEVC 10-bit HDR** encodes Main10 BT.2020 HLG into QuickTime (`.mov`). Deviation: the
+  original drives VideoToolbox through AVAssetWriter (`HDRVideoExporter`), which this port
+  does not have, so the same SDR BT.709 → BT.2020 HLG conversion runs through FFmpeg's
+  `zscale` (BT.2408's ~203-nit mapping for SDR white) and `libx265`; the pixels are converted
+  rather than merely relabelled, but encoder rate control and grain handling differ from
+  VideoToolbox's. Completion is announced by a **top-right notification toast**
   for *every* export — `manual` and `agent` — while the sheet is closed: it appears for a few
   seconds, then goes (the original posts the system notification for `agent` jobs only, which
   this port keeps; the in-app toast is the addition, because a long MCP export finishes while
@@ -696,10 +702,8 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
     with the reason in a tooltip — the tour is not ported, and feedback posted through the
     account backend this build does not have. Deviations: the Help menu carries no `id`s, so
     its labels never join the chord table; inside the window the shortcuts table keeps every
-    original row but greys the four this build cannot bind (Ripple Trim/Insert/Duplicate
-    Clip, Ctrl+Scroll's horizontal pan — the chord Windows
-    spends on pinch) under a
-    legend, adds a **This build** group (S / Ctrl+Y / Ctrl+Shift+/) and a footnote for T, M
+    original row — all of them are bound now, so it carries no grey rows and no legend —
+    and adds a **This build** group (S / Ctrl+Y / Ctrl+Shift+/) and a footnote for T, M
     and Tab, which are bound but never appeared in the original's table; **Install in Claude
     Desktop** is disabled because no `.mcpb` ships here; and the four agent tiles use a
     generic SVG instead of the original's PNG logos. The Help window has no store, so a key
@@ -722,6 +726,23 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
     partner** where Swift batches a whole `trimClips` into one `undo.perform`. While the drag is
     out the viewer's **two-up** takes the canvas (see *Preview surface* below) and the
     frame-count badge (`+10f`) keeps the delta visible on the clip itself.
+  - *Shift+dragging a trim edge* is the ripple trim (`rippleTrimClip` /
+    `planRippleTrim`): the dragged clip, its linked partners and any multicam angles
+    sharing that edge resize together, the shared delta is capped by each target's source
+    headroom, `duration - 1` and the tightest sync-locked left room (a clamp reports its
+    obstacle), followers starting at or after the target's old end shift by the same
+    delta, markers open on growth and close on shrink, and the whole gesture is one
+    **Ripple Trim** undo. It rides this port's own `timeline:rippleTrim` channel - the
+    original has no MCP tool for it either - so the surface stays at 50. Deviation:
+    Swift previews the shifted neighbours live under the drag (`rippleShiftByClip`); here
+    the edge previews as a plain trim and the ripple lands on release.
+  - *Ctrl+dragging media* is the ripple insert (`placeDroppedAssets(ripple:)` →
+    `rippleInsertClips`, through `insert_clips`): it opens a gap at the snapped frame on
+    the hovered lane when its type fits, otherwise the first compatible lane, pushing the
+    target and every sync-locked track and rippling markers in one undo. If the timeline
+    has no compatible lane it falls back to `add_clips`, which can create one. A mixed
+    visual+audio file drop inserts the two groups separately (visual first), mirroring
+    Swift's `placeDroppedAssets`, so it can be two history entries.
   - *Ripple Timeline Markers* is a persisted preference (`settings.editor.rippleTimelineMarkers`,
     default on) checked inside `rippleMarkersOpen/Close` rather than a tool argument — the MCP
     surface stays at 50 tools — and mirrored into the renderer so the menu checkmark and the
@@ -888,8 +909,8 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
     only releases the lock), the reset arrow (`crop = Crop()` with keyframes cleared and the
     lock freed, one undo) and the keyframe rail, where Swift's
     `InspectorKeyframeControls(property: .crop)` sits. Any selection change (the
-    `onChange(of:)` port in the Inspector), Escape or Return leaves the mode; the original's
-    Inspector *tab*-switch exit has no counterpart because this port's Inspector is flat.
+    `onChange(of:)` port in the Inspector), Escape or Return leaves the mode, and so does
+    switching away from the **Video** tab (Swift's `onChange(of: preferredTab)`).
   - The **caption preview overlay** (`CaptionPreviewOverlay`, porting
     `CaptionPreviewOverlay.swift` + `CaptionPreviewRender`) mounts between crop and
     transform whenever the Captions tab has published a configuration *and* its **Preview**
@@ -959,10 +980,12 @@ posted or skipped (and why). Uncaught errors and a watchdog are installed in bot
     gesture without needing a track-header drag.
   - **A trackpad pinch shares that path** — Chromium reports a pinch as `wheel` with `ctrlKey`
     set — so `Zoom.magnifySensitivity` (`1 + magnification * 1.5`) has no DOM event to read
-    from and the pinch runs the `exp` curve instead. That is also why **Ctrl+Scroll stays
-    grey** in the shortcuts table: the chord Windows spends on pinch is the one ⌘+scroll would
-    have printed as, and a pinch must not pan a timeline sideways. Horizontal panning still
-    works — two-finger horizontal scroll and Shift+wheel go straight to the scroller.
+    from and the pinch runs the `exp` curve instead. **Ctrl+scroll pans horizontally** when
+    it looks like a physical wheel notch (line/page delta mode, or a pixel delta of at least
+    24): the scroller moves by the original's ⌘-branch amount. A pinch arrives as a stream
+    of small pixel deltas, so it keeps the zoom path rather than panning the timeline
+    sideways. Two-finger horizontal scroll and Shift+wheel still go straight to the
+    scroller.
   - **Plain wheel is never intercepted**: Swift's last line is `superview?.superview?
     .scrollWheel`, and here the platform's own scroller does it — two-finger vertical and
     horizontal scroll with Precision Touchpad momentum, native.
@@ -1326,9 +1349,14 @@ honestly rather than glossed over:
   the original's chroma > crop > caption > transform order is complete;
   text clips with X/Y tilt are outlined by their projected quad and hit-tested through
   it, matching `TransformOverlayView.tiltOverlay`/`TextTiltGeometry.corners`.
-- *Inspector*: the original's tab bar (Content / Animate / Video / Adjust / Audio / Multicam /
-  AI Edit) is one flat scroll. The text side of it is now the original's `TextTab` mounted
-  flat: the **Text** group's content field drafts locally and commits one `update_text` on
+- *Inspector*: the original's tab bar is ported - Content / Animate (text-only), Video /
+  Adjust (non-text visuals), Audio, and Multicam when the lead clip belongs to a group.
+  AI Edit stays unported because this build has no account backend. The tabs follow
+  `ClipTab`/`availableTabs`: a single text clip opens **Content**, leaving Content returns
+  to **Video**, a selection change resolves the preferred tab again (and cancels chroma
+  sampling), and leaving **Video** exits crop mode, matching Swift's two `onChange`
+  handlers. The text side is the original's `TextTab`: the **Text** group's content field
+  drafts locally and commits one `update_text` on
   blur (bowing out of a multi-clip selection, as the original's `disabled(isBatch)` does),
   followed by the full `TextStyleControls` — font picker, traits, Size/Width/Height,
   tracking, line spacing, font case, alignment, colour, blur and the
@@ -1338,15 +1366,14 @@ honestly rather than glossed over:
   `showsColorControl`/`showsSolidFillControls` do, footage fill defaults to the black matte,
   and every gesture diffs against the clip into a single `update_text` (batch edits touch
   only the changed keys; layout-affecting patches run the auto-fit; tilt rides
-  `update_text.transform` because `set_clip_properties` has no tilt keys). A flat
-  **Animation** section stands in for the *Animate* tab — preset select plus a Highlight row
-  on the per-word presets, with preset edits expanding to the whole caption group like
-  `captionGroupTextClipIds`. Deviations: the font menu does not live-preview on hover (this
-  build has no live-apply pass — a hover would be a tool call per menu item, so pick
-  commits), batch selections show the primary clip's values instead of the original's mixed
-  "—", and the Animate tab's preset gallery lives only behind the Captions tab (the
-  Inspector keeps the select). The **Adjust editors** are now ported as flat sections
-  between Colour and Effects, in the original Adjust tab's order: **Curves**
+  `update_text.transform` because `set_clip_properties` has no tilt keys). The **Animate**
+  tab carries the preset select plus a Highlight row on the per-word presets, with preset
+  edits expanding to the whole caption group like `captionGroupTextClipIds`. Deviations:
+  the font menu does not live-preview on hover (this build has no live-apply pass - a
+  hover would be a tool call per menu item, so pick commits), batch selections show the
+  primary clip's values instead of the original's mixed "—", and the Animate tab's preset
+  gallery lives only behind the Captions tab (the Inspector keeps the select). The
+  **Adjust editors** live on the Adjust tab, in the original's order: **Curves**
   (Y/R/G/B segmented channels, drag to add or shape a point, double-click to remove,
   a per-section Reset that clears all four channels through `apply_color`'s
   `masterCurve`/`redCurve`/`greenCurve`/`blueCurve`), **Color Wheels** (Lift/Gamma/Gain

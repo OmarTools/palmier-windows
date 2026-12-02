@@ -43,7 +43,8 @@ import type {
   SkillExternalAgentId
 } from '@shared/skills'
 import { chordFromLabel } from '../shared/api'
-import { pasteClips } from './clipclipboard'
+import { duplicateClips, pasteClips } from './clipclipboard'
+import { rippleTrimClip } from './rippletrim'
 import type { MediaSource, ProjectSettingsPlacementCheck } from '@shared/model'
 
 // Must happen before `app.ready`.
@@ -4029,7 +4030,45 @@ function registerIpc(): void {
     }
   })
 
-  // Track height — `EditorViewModel.setTrackHeight(trackIndex:height:)`. Dragging a header's
+  // Option+drag duplicate - `duplicateClipsToPositions`. UI-only like paste (the original's
+  // MCP exposes no duplicate tool either); the clone is one "Duplicate Clip" undo step.
+  ipcMain.handle(
+    'timeline:duplicateClips',
+    (_e, payload: { clipId?: string; toTrack?: number; toFrame?: number }) => {
+      try {
+        const out = duplicateClips(String(payload?.clipId ?? ''), Number(payload?.toTrack), Number(payload?.toFrame))
+        if (out.clipIds.length) broadcastDocChange(editorSnapshot())
+        return { ok: true as const, ...out }
+      } catch (e) {
+        return { ok: false as const, error: e instanceof Error ? e.message : String(e) }
+      }
+    }
+  )
+
+  // Shift+edge ripple trim - `rippleTrimClip(clipId:edge:deltaFrames:propagateToLinked:)`.
+  // UI-only like duplicate: one "Ripple Trim" undo step, tool surface stays at 50.
+  ipcMain.handle(
+    'timeline:rippleTrim',
+    (
+      _e,
+      payload: { clipId?: string; edge?: string; deltaFrames?: number; propagateToLinked?: boolean }
+    ) => {
+      try {
+        const out = rippleTrimClip({
+          clipId: String(payload?.clipId ?? ''),
+          edge: payload?.edge === 'left' ? 'left' : 'right',
+          deltaFrames: Number(payload?.deltaFrames),
+          propagateToLinked: payload?.propagateToLinked !== false
+        })
+        if (out.resizedClipIds.length || out.shiftedClips) broadcastDocChange(editorSnapshot())
+        return { ok: true as const, ...out }
+      } catch (e) {
+        return { ok: false as const, error: e instanceof Error ? e.message : String(e) }
+      }
+    }
+  )
+
+  // Track height - `EditorViewModel.setTrackHeight(trackIndex:height:)`. Dragging a header's
   // bottom edge edits a document field from a view gesture, so it gets its own undo step,
   // and the original's `manage_tracks` has no `displayHeight` either — which is why this
   // rides its own channel instead of widening the tool (the surface stays at 50).

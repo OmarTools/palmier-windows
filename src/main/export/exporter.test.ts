@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import path from 'node:path'
 import { Clip, Effect, MediaManifest, Timeline, defaultTextStyle, makeClip, makeTimeline, makeTrack } from '@shared/model'
-import { buildFilterGraph } from './exporter'
+import { buildFilterGraph, outputProfile } from './exporter'
 
 const MEDIA = 'm1'
 
@@ -428,3 +428,42 @@ describe('exact text layers', () => {
   })
 })
 
+// ---------------------------------------------------------------------------
+// HEVC 10-bit HDR - `HDRVideoExporter`'s SDR BT.709 -> BT.2020 HLG encode
+// ---------------------------------------------------------------------------
+
+describe('HEVC 10-bit HDR export', () => {
+  it('converts the composited SDR frames to BT.2020 HLG and encodes Main10', () => {
+    const { timeline, manifest } = pair()
+    const res = buildFilterGraph(timeline, manifest, { codec: 'HEVC 10-bit HDR' })
+    // The conversion must run on pixels, not merely tag the stream HDR.
+    expect(res.filterGraph).toContain('zscale=matrixin=bt709')
+    expect(res.filterGraph).toContain('transfer=arib-std-b67')
+    expect(res.filterGraph).toContain('primaries=bt2020')
+    expect(res.filterGraph).toContain('matrix=bt2020nc')
+    expect(res.filterGraph).toContain('dither=error_diffusion')
+    expect(res.filterGraph).toMatch(/format=yuv420p10le\[vout\](;|$)/)
+
+    const profile = outputProfile({ codec: 'HEVC 10-bit HDR' })
+    expect(profile.vcodec).toContain('libx265')
+    expect(profile.vcodec).toContain('main10')
+    expect(profile.vcodec).toContain('yuv420p10le')
+    expect(profile.vcodec).toEqual(expect.arrayContaining([
+      '-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc'
+    ]))
+  })
+
+  it('applies the conversion after the export-resolution scale', () => {
+    const { timeline, manifest } = pair()
+    const res = buildFilterGraph(timeline, manifest, { codec: 'HEVC 10-bit HDR', resolution: '720p' })
+    expect(res.filterGraph).toMatch(/\[vpre\]scale=1280:720:flags=lanczos,zscale=/)
+    expect(res.filterGraph).toMatch(/format=yuv420p10le\[vout\](;|$)/)
+  })
+
+  it('leaves SDR graphs untouched', () => {
+    const { timeline, manifest } = pair()
+    const res = buildFilterGraph(timeline, manifest, { codec: 'H.265' })
+    expect(res.filterGraph).not.toContain('zscale=')
+    expect(res.filterGraph).toMatch(/\[vout\](;|$)/)
+  })
+})

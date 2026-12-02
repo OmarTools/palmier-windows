@@ -59,6 +59,93 @@ export interface PasteOutcome {
   skipped: string[]
 }
 
+/** One `cloneClipsAt` placement - Swift's private `ClonePlacement`. */
+export interface ClonePlacement {
+  source: Clip
+  track: Track
+  dstStart: number
+}
+
+/**
+ * `cloneClipsAt(_:actionName:)` - the shared cloning core for Paste and Option+drag
+ * duplicate: clear each destination region (overwrite), clone with fresh ids, then sort
+ * every track. Link/caption group ids are remapped consistently so a multi-clip copy
+ * stays linked to itself, and a lone copy of a linked clip lands unlinked.
+ */
+export function cloneClipsAt(placements: ClonePlacement[], actionName: string): string[] {
+  if (!placements.length) return []
+  const timeline = store.activeTimeline()
+  return store.perform(actionName, () => {
+    const groupCounts = new Map<string, number>()
+    for (const p of placements) {
+      const group = p.source.linkGroupId
+      if (group) groupCounts.set(group, (groupCounts.get(group) ?? 0) + 1)
+    }
+    const groups = new Map<string, string>()
+    const remap = (old: string): string => {
+      const known = groups.get(old)
+      if (known) return known
+      const fresh = newId(ID_PREFIXES.group)
+      groups.set(old, fresh)
+      return fresh
+    }
+
+    // Overwrite the destinations first (`clearRegion(trackIndex:, prune: false)` in Swift).
+    for (const p of placements) clearRegion(p.track, p.dstStart, p.dstStart + p.source.durationFrames)
+
+    const created: string[] = []
+    for (const p of placements) {
+      const clone: Clip = structuredClone(p.source)
+      clone.id = newId(ID_PREFIXES.clip)
+      clone.startFrame = p.dstStart
+      // `Clip.freshenIds(groups:)` - but a copied link group of one is dropped instead.
+      if (clone.linkGroupId) {
+        clone.linkGroupId = (groupCounts.get(clone.linkGroupId) ?? 0) > 1
+          ? remap(clone.linkGroupId)
+          : undefined
+      }
+      if (clone.captionGroupId) clone.captionGroupId = remap(clone.captionGroupId)
+      // The copy is not a member of the session's multicam group.
+      delete clone.multicamGroupId
+      p.track.clips.push(clone)
+      created.push(clone.id)
+    }
+    for (const track of timeline.tracks) sortClips(track)
+    return created
+  })
+}
+
+/**
+ * `duplicateClipsToPositions(_:)` - Option+drag's landing. The dragged clip is cloned at
+ * the drop target (clearing that region), and the clones become the selection. Unlike
+ * Paste this never consults the clipboard; the source clip stays where it was.
+ */
+export function duplicateClips(clipId: string, toTrack: number, toFrame: number): { clipIds: string[] } {
+  const timeline = store.activeTimeline()
+  let source: Clip | undefined
+  for (const track of timeline.tracks) {
+    const hit = track.clips.find((c) => c.id === clipId)
+    if (hit) {
+      source = hit
+      break
+    }
+  }
+  if (!source) throw new ToolError(`duplicate: no clip '${clipId}' on this timeline`)
+  if (!Number.isInteger(toTrack) || toTrack < 0 || toTrack >= timeline.tracks.length) {
+    throw new ToolError(`duplicate: track ${toTrack} is not on this timeline`)
+  }
+  const dest = timeline.tracks[toTrack]
+  if (!trackAccepts(dest.type, source.mediaType)) {
+    throw new ToolError(`duplicate: a ${source.mediaType} clip can't land on the ${dest.type} track`)
+  }
+  return {
+    clipIds: cloneClipsAt(
+      [{ source, track: dest, dstStart: Math.max(0, Math.round(toFrame) || 0) }],
+      'Duplicate Clip'
+    )
+  }
+}
+
 /**
  * `pasteClips(atTrack:atFrame:)` + `cloneClipsAt(_:actionName:)` — clear each destination
  * region (overwrite), clone with fresh ids, then sort every track. Link/caption group ids
@@ -101,44 +188,7 @@ export function pasteClips(entries: ClipboardClip[], atTrack: number, atFrame: n
   }
 
   const action = placements.length === 1 ? 'Paste Clip' : 'Paste Clips'
-  const clipIds = store.perform(action, () => {
-    const groupCounts = new Map<string, number>()
-    for (const p of placements) {
-      const group = p.source.linkGroupId
-      if (group) groupCounts.set(group, (groupCounts.get(group) ?? 0) + 1)
-    }
-    const groups = new Map<string, string>()
-    const remap = (old: string): string => {
-      const known = groups.get(old)
-      if (known) return known
-      const fresh = newId(ID_PREFIXES.group)
-      groups.set(old, fresh)
-      return fresh
-    }
-
-    // Overwrite the destinations first — `clearRegion(trackIndex:…, prune: false)` in Swift.
-    for (const p of placements) clearRegion(p.track, p.dstStart, p.dstStart + p.source.durationFrames)
-
-    const created: string[] = []
-    for (const p of placements) {
-      const clone: Clip = structuredClone(p.source)
-      clone.id = newId(ID_PREFIXES.clip)
-      clone.startFrame = p.dstStart
-      // `Clip.freshenIds(groups:)` — but a copied link group of one is dropped instead.
-      if (clone.linkGroupId) {
-        clone.linkGroupId = (groupCounts.get(clone.linkGroupId) ?? 0) > 1
-          ? remap(clone.linkGroupId)
-          : undefined
-      }
-      if (clone.captionGroupId) clone.captionGroupId = remap(clone.captionGroupId)
-      // The copy is not a member of the session's multicam group.
-      delete clone.multicamGroupId
-      p.track.clips.push(clone)
-      created.push(clone.id)
-    }
-    for (const track of timeline.tracks) sortClips(track)
-    return created
-  })
+  const clipIds = cloneClipsAt(placements, action)
 
   return { clipIds, skipped }
 }

@@ -8,10 +8,8 @@
  * hint it is (`helpKey`), because only the editor's store can act on it.
  *
  * Deviations from the Swift:
- * - The shortcuts table keeps every row the original lists and greys the eleven this build
- *   does not bind (range selection, ripple trim/insert, wheel gestures, the preview canvas
- *   zoom) rather than pretending they work; a legend says so, and `Cmd`/`Opt` read
- *   `Ctrl`/`Alt`.
+ * - The shortcuts table keeps every row the original lists; all of them are bound here,
+ *   so the table no longer carries grey rows, and `Cmd`/`Opt` read `Ctrl`/`Alt`.
  * - A `This build` group carries the keys only this port has, with a note for the original
  *   keys its own table never listed (T, M, Tab — all bound here too).
  * - `Install in Claude Desktop` ships disabled: the original opens a bundled
@@ -91,9 +89,9 @@ const GROUPS: HelpGroup[] = [
       { key: '] or W', label: 'Trim End to Playhead' },
       { key: 'Backspace', label: 'Delete' },
       { key: 'Shift + Backspace', label: 'Ripple Delete' },
-      { key: 'Shift + Drag Edge', label: 'Ripple Trim', off: true },
-      { key: 'Ctrl + Drag Media', label: 'Ripple Insert', off: true },
-      { key: 'Alt + Drag', label: 'Duplicate Clip', off: true }
+      { key: 'Shift + Drag Edge', label: 'Ripple Trim' },
+      { key: 'Ctrl + Drag Media', label: 'Ripple Insert' },
+      { key: 'Alt + Drag', label: 'Duplicate Clip' }
     ]
   },
   {
@@ -105,10 +103,10 @@ const GROUPS: HelpGroup[] = [
       { key: 'O', label: 'Mark Range End' },
       { key: 'Alt + Scroll', label: 'Zoom to Cursor' },
       { key: 'Pinch', label: 'Zoom to Cursor' },
-      // ⌘+scroll's horizontal pan would print as Ctrl+scroll, but that chord is how Windows
-      // reports a trackpad pinch (Chromium's `wheel` with `ctrlKey`), so it zooms instead —
-      // see README *Timeline wheel gestures*. Two-finger horizontal scroll still pans.
-      { key: 'Ctrl + Scroll', label: 'Scroll Horizontally', off: true }
+      // Ctrl+scroll pans horizontally, as in the original. Chromium also reports a
+      // trackpad pinch as ctrl+wheel, so small pixel deltas keep the zoom path — see
+      // README *Timeline wheel gestures*.
+      { key: 'Ctrl + Scroll', label: 'Scroll Horizontally' }
     ]
   },
   {
@@ -180,7 +178,6 @@ function ShortcutGroup({ group }: { group: HelpGroup }): JSX.Element {
 function ShortcutsPane(): JSX.Element {
   return (
     <div className="help-body">
-      <p className="help-legend">{tx('Grey rows are in the macOS original but not in this build yet.')}</p>
       <div className="help-cols">
         <div className="help-col">
           {LEFT.map((g) => (

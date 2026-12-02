@@ -41,6 +41,18 @@ import {
 
 type Row = Record<string, unknown>
 
+/** `InspectorView.ClipTab` - AI Edit is not ported (no account backend), so no `ai`. */
+type ClipTab = 'content' | 'animate' | 'video' | 'adjust' | 'audio' | 'multicam'
+
+const TAB_LABEL: Record<ClipTab, string> = {
+  content: 'Content',
+  animate: 'Animate',
+  video: 'Video',
+  adjust: 'Adjust',
+  audio: 'Audio',
+  multicam: 'Multicam'
+}
+
 interface TimelineView {
   clips: Row[]
   captions: Row[]
@@ -756,13 +768,11 @@ export function Inspector(): JSX.Element {
   const isAudio = primary ? String(primary.type) === 'audio' : false
   // `apply_color` needs a video or image clip — the Adjust editors (curves, wheels, hue
   // curves, LUT) only mount where the tool would actually accept the commit.
-  const isVisual = primary ? String(primary.type) === 'video' || String(primary.type) === 'image' : false
 
-  // `InspectorView.onChange(of: editor.selectedClipIds)` → `resolvePreferredTab()` →
-  // `cropEditingActive = false` — any selection change leaves crop mode; the same
-  // onChange port of `chromaKeySamplingClipId`'s guard leaves the sampler. (Swift also
-  // drops both when the Inspector tab changes — crop on leaving Video, chroma on any
-  // tab hop; this port's Inspector is flat, so those exits have no counterpart.)
+  // `InspectorView.onChange(of: editor.selectedClipIds)` -> `resolvePreferredTab()`
+  // -> `cropEditingActive = false`; the same onChange also cancels chroma sampling.
+  // A tab change only exits crop mode when it leaves Video (Swift's
+  // `onChange(of: preferredTab)`), so the sampler can stay armed across a tab hop.
   // Ref-tracked so a remount doesn't count as a change.
   const selKey = selection.join('|')
   const selRef = useRef(selKey)
@@ -772,6 +782,12 @@ export function Inspector(): JSX.Element {
     const st = useStore.getState()
     if (st.cropEditing) st.setCropEditing(false)
     if (st.chromaSampling) st.setChromaSampling(null)
+    // A single text clip opens Content; leaving that shape returns to Video. Any
+    // other preferred tab survives a selection change and falls back via `activeTab`.
+    const selected = timeline?.tracks.flatMap((t) => t.clips).filter((c) => selection.includes(c.id)) ?? []
+    const singleText = selected.length === 1 &&
+      (selected[0].mediaType === 'text' || selected[0].mediaType === 'caption')
+    setPreferredTab((prev) => singleText ? 'content' : prev === 'content' ? 'video' : prev)
   }, [selKey])
 
   // Text panel local state: the Style group's expansion (`styleExpanded` in `TextTab`,
@@ -782,6 +798,9 @@ export function Inspector(): JSX.Element {
   const [styleOpen, setStyleOpen] = useState(true)
   const [contentDraft, setContentDraft] = useState<string | null>(null)
   useEffect(() => setContentDraft(null), [primary?.clipId])
+
+  // `@State private var preferredTab: ClipTab = .video`
+  const [preferredTab, setPreferredTab] = useState<ClipTab>('video')
 
   // The denoise bake memo lives outside the store (main runs the ffmpeg bake through
   // `media:denoiseBake`), so the Denoise row subscribes to it directly — the port of
@@ -795,6 +814,34 @@ export function Inspector(): JSX.Element {
   const multicamGroup = rawClip?.multicamGroupId
     ? (doc?.multicamGroups ?? []).find((g) => g.id === rawClip.multicamGroupId) ?? null
     : null
+
+  // `InspectorView.availableTabs(for:...)` - Content/Animate only for a text-only
+  // selection, Video/Adjust for non-text visuals, Audio when audio is selected, and
+  // Multicam when the lead clip belongs to a group. AI Edit has no backend here.
+  const rowType = (row: Row): string => String(row.type)
+  const isTextRow = (row: Row): boolean => rowType(row) === 'text' || rowType(row) === 'caption'
+  const textOnly = rows.length > 0 && rows.every(isTextRow)
+  const visualRowIds = rows
+    .filter((row) => !isTextRow(row) && rowType(row) !== 'audio')
+    .map((row) => String(row.clipId))
+  const audioRowIds = rows.filter((row) => rowType(row) === 'audio').map((row) => String(row.clipId))
+  const tabs: ClipTab[] = []
+  if (textOnly) tabs.push('content', 'animate')
+  if (visualRowIds.length) tabs.push('video', 'adjust')
+  if (audioRowIds.length) tabs.push('audio')
+  if (multicamGroup) tabs.push('multicam')
+  // `activeTab(in:)` - the preferred tab when available, else the first one.
+  const activeTab: ClipTab = tabs.includes(preferredTab) ? preferredTab : (tabs[0] ?? 'video')
+  // Visual tools must never receive an audio id in a mixed selection.
+  const propsClipIds =
+    activeTab === 'video' || activeTab === 'adjust' ? visualRowIds
+      : activeTab === 'audio' ? audioRowIds
+        : clipIds
+
+  const changeTab = (tab: ClipTab): void => {
+    setPreferredTab(tab)
+    if (tab !== 'video') setCropEditing(false)
+  }
 
   const num = (row: Row | null, key: string, fallback: number): number => {
     const v = row?.[key]
@@ -865,7 +912,7 @@ export function Inspector(): JSX.Element {
   }
 
   const props = (patch: Record<string, unknown>): Promise<unknown> =>
-    run('set_clip_properties', { clipIds, ...patch })
+    run('set_clip_properties', { clipIds: propsClipIds, ...patch })
 
   // The keyframable fields read the playhead's *live* values: `transformAt` / `valueAt`
   // are the very samplers the preview composites with, so scrubbing a keyframed clip
@@ -1050,7 +1097,24 @@ export function Inspector(): JSX.Element {
         {rows.length > 1 && <em>+{rows.length - 1} more</em>}
       </header>
 
-      {multicamGroup && (
+      {/* `tabBar(_:selectedTab:)` - hidden when the selection only has one shape. */}
+      {tabs.length > 1 && (
+        <div className="insp-tabs" role="tablist" aria-label={tx('Inspector tabs')}>
+          {tabs.map((tab) => (
+            <button
+              key={tab}
+              role="tab"
+              aria-selected={tab === activeTab}
+              className={`insp-tab ${tab === activeTab ? 'on' : ''}`}
+              onClick={() => changeTab(tab)}
+            >
+              {tx(TAB_LABEL[tab])}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {activeTab === 'multicam' && multicamGroup && (
         <Section title={multicamGroup.name || tx('Multicam')}>
           <ul className="mc-members">
             {multicamGroup.members.map((m) => {
@@ -1081,7 +1145,8 @@ export function Inspector(): JSX.Element {
         </Section>
       )}
 
-      <Section title={tx('Timing')}>
+      {(activeTab === 'video' || activeTab === 'audio' || activeTab === 'content') && (
+        <Section title={tx('Timing')}>
         <div className="kv">
           <span>{tx('Start')}</span>
           <b>{num(primary, 'startFrame', 0)}</b>
@@ -1169,9 +1234,10 @@ export function Inspector(): JSX.Element {
             )}
           </>
         )}
-      </Section>
+        </Section>
+      )}
 
-      {!isText && !isAudio && (
+      {activeTab === 'video' && (
         <Section title={tx('Transition')}>
           <div className="field">
             <label>
@@ -1216,7 +1282,7 @@ export function Inspector(): JSX.Element {
         </Section>
       )}
 
-      {!isText && !isAudio && (
+      {activeTab === 'video' && (
         <Section title={tx('Transform')}>
           <div className="grid2">
             <Slider
@@ -1302,7 +1368,7 @@ export function Inspector(): JSX.Element {
         </Section>
       )}
 
-      {!isText && !isAudio && (
+      {activeTab === 'video' && (
         <Section title={tx('Compositing')}>
           <Slider
             label={tx('Opacity')}
@@ -1426,7 +1492,7 @@ export function Inspector(): JSX.Element {
         </Section>
       )}
 
-      {isText && (
+      {activeTab === 'content' && isText && (
         <>
           <Section title={tx('Text')}>
             {/* `TextContentField` — applies live and commits at end-of-edit there; here it
@@ -1577,9 +1643,13 @@ export function Inspector(): JSX.Element {
             }
           />
 
-          {/* `TextAnimateTab` — the original keeps this on its own Animate tab; the flat
-              panel gives it a section. Like `captionGroupTextClipIds`, a preset edit
-              lands on every cue of the caption group the clip belongs to. */}
+        </>
+      )}
+
+      {/* `TextAnimateTab` - its own tab, as in the original. Like
+          `captionGroupTextClipIds`, a preset edit lands on every cue of the caption
+          group the clip belongs to. */}
+      {activeTab === 'animate' && isText && (
           <Section title={tx('Animation')}>
             <label className="field inline">
               <span>{tx('Preset')}</span>
@@ -1600,10 +1670,9 @@ export function Inspector(): JSX.Element {
               </StyleRow>
             )}
           </Section>
-        </>
       )}
 
-      {!isText && (
+      {activeTab === 'adjust' && (
         <>
           <Section title={tx('Colour')}>
           {COLOR_KNOBS.map((k) => (
@@ -1615,35 +1684,32 @@ export function Inspector(): JSX.Element {
               max={k.max}
               step={k.step}
               digits={k.digits}
-              onCommit={(v) => void run('apply_color', { clipIds, [k.key]: v })}
+              onCommit={(v) => void run('apply_color', { clipIds: propsClipIds, [k.key]: v })}
             />
           ))}
           <div className="row">
-            <button className="btn" onClick={() => void run('apply_color', { clipIds, reset: true })}>{tx('Reset grade')}</button>
+            <button className="btn" onClick={() => void run('apply_color', { clipIds: propsClipIds, reset: true })}>{tx('Reset grade')}</button>
           </div>
         </Section>
 
         {/* The Adjust tab's editors, in the original's order after Basic Correction. */}
-        {isVisual && (
-          <>
-            <Section title={tx('Curves')}>
-              <CurvesBody color={color} clipIds={clipIds} run={run} />
-            </Section>
-            <Section title={tx('Color Wheels')}>
-              <WheelsBody color={color} clipIds={clipIds} run={run} />
-            </Section>
-            <Section title={tx('Hue Curves')}>
-              <HueBody color={color} clipIds={clipIds} run={run} />
-            </Section>
-            <Section title={tx('LUTs')}>
-              <LutBody color={color} clipIds={clipIds} run={run} />
-            </Section>
-          </>
-        )}
+        <Section title={tx('Curves')}>
+          <CurvesBody color={color} clipIds={propsClipIds} run={run} />
+        </Section>
+        <Section title={tx('Color Wheels')}>
+          <WheelsBody color={color} clipIds={propsClipIds} run={run} />
+        </Section>
+        <Section title={tx('Hue Curves')}>
+          <HueBody color={color} clipIds={propsClipIds} run={run} />
+        </Section>
+        <Section title={tx('LUTs')}>
+          <LutBody color={color} clipIds={propsClipIds} run={run} />
+        </Section>
         </>
       )}
 
-      <Section title={tx('Effects')} open={false}>
+      {activeTab === 'adjust' && (
+        <Section title={tx('Effects')} open={false}>
         {canSample && sampleTarget && (
           // The Adjust tab's **Chroma Key** subgroup header carries the eyedropper;
           // this port's flat Inspector keeps it as the section's first row (the
@@ -1668,17 +1734,17 @@ export function Inspector(): JSX.Element {
             <li key={fx.type}>
               <div className="fx-row">
                 <span className="fx-name">{fx.type}</span>
-                <button className="icon" title={tx('Enable/bypass')} onClick={() => void run('apply_effect', { clipIds, effects: [{ type: fx.type, enabled: fx.enabled === false }] })}>
+                <button className="icon" title={tx('Enable/bypass')} onClick={() => void run('apply_effect', { clipIds: propsClipIds, effects: [{ type: fx.type, enabled: fx.enabled === false }] })}>
                   {fx.enabled === false ? tx('off') : tx('on')}
                 </button>
-                <button className="icon danger" title={tx('Remove')} onClick={() => void run('apply_effect', { clipIds, remove: [fx.type] })}>✕</button>
+                <button className="icon danger" title={tx('Remove')} onClick={() => void run('apply_effect', { clipIds: propsClipIds, remove: [fx.type] })}>✕</button>
               </div>
               {Object.entries(descriptorFor(fx.type)?.params ?? {}).map(([param, spec]) => {
                 // `writeBlur` — the blur radius is the one effect parameter that carries
                 // a keyframe track (`set_keyframes blur`), so it gets the same rail.
                 const isBlurRadius = fx.type === 'blur.gaussian' && param === 'radius'
                 const writeEffect = (v: number): Promise<unknown> =>
-                  run('apply_effect', { clipIds, effects: [{ type: fx.type, params: { [param]: v } }] })
+                  run('apply_effect', { clipIds: propsClipIds, effects: [{ type: fx.type, params: { [param]: v } }] })
                 return (
                   <Slider
                     key={param}
@@ -1710,7 +1776,7 @@ export function Inspector(): JSX.Element {
             value=""
             onChange={(e) => {
               if (!e.target.value) return
-              void run('apply_effect', { clipIds, effects: [{ type: e.target.value }] })
+              void run('apply_effect', { clipIds: propsClipIds, effects: [{ type: e.target.value }] })
             }}
           >
             <option value="">{tx('Add effect…')}</option>
@@ -1732,13 +1798,14 @@ export function Inspector(): JSX.Element {
               void run(
                 'apply_effect',
                 v
-                  ? { clipIds, effects: [{ type: 'stylize.invert', enabled: true }] }
-                  : { clipIds, remove: ['stylize.invert'] }
+                  ? { clipIds: propsClipIds, effects: [{ type: 'stylize.invert', enabled: true }] }
+                  : { clipIds: propsClipIds, remove: ['stylize.invert'] }
               )
             }
           />
         </div>
-      </Section>
+        </Section>
+      )}
 
       {timeline && <div className="insp-foot">{tx('Timeline')}: {timeline.name || tx('Untitled')}</div>}
     </aside>

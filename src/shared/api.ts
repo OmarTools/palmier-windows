@@ -194,6 +194,25 @@ export type PasteClipsResult =
 /** `Set Track Height` outcome — the height the timeline kept (clamped `TrackSize` 32…200). */
 export type SetTrackHeightResult = { ok: true; height: number } | { ok: false; error: string }
 
+/** `Duplicate Clip` outcome - the clones created by an Option+drag landing. */
+export type DuplicateClipsResult =
+  | { ok: true; clipIds: string[] }
+  | { ok: false; error: string }
+
+/**
+ * `Ripple Trim` outcome - the resized clips, the shifted-follower count and (on a
+ * clamped shrink) the sync-locked obstacle (`RippleTrimPlan.blockedAtFrame`).
+ */
+export type RippleTrimResult =
+  | {
+      ok: true
+      durationDelta: number
+      blockedAtFrame?: number
+      resizedClipIds: string[]
+      shiftedClips: number
+    }
+  | { ok: false; error: string }
+
 /**
  * Timeline tab-strip ops — `EditorViewModel+Timelines`' `closeTimelineTab`,
  * `closeOtherTimelineTabs`, `closeOtherTimelineTabs(keeping:)` with nothing left to keep,
@@ -570,6 +589,18 @@ export interface PalmierApi {
   createMatte(pngB64: string): Promise<MatteResult>
   /** Timeline: `Paste Clips` — the renderer clipboard lands here (UI-only, one undo step). */
   pasteClips(payload: { entries: ClipboardClip[]; atTrack: number; atFrame: number }): Promise<PasteClipsResult>
+  /** Timeline: Option+drag duplicate - clone one clip at a drop target (UI-only, one undo step). */
+  duplicateClips(payload: { clipId: string; toTrack: number; toFrame: number }): Promise<DuplicateClipsResult>
+  /**
+   * Timeline: Shift+drag a trim edge - ripple trim (UI-only like duplicate; the
+   * original exposes no MCP tool for it either). One "Ripple Trim" undo step.
+   */
+  rippleTrim(payload: {
+    clipId: string
+    edge: 'left' | 'right'
+    deltaFrames: number
+    propagateToLinked?: boolean
+  }): Promise<RippleTrimResult>
   /**
    * Timeline: drag a track header's bottom edge — `setTrackHeight(trackIndex:height:)`.
    * UI-only like the original (`manage_tracks` carries no `displayHeight` there either),

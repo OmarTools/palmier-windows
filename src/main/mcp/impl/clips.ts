@@ -207,7 +207,7 @@ function markersRippleEnabled(): boolean {
 }
 
 /** Open a gap: markers at/after `atFrame` move right, ranges spanning it grow. */
-function rippleMarkersOpen(timeline: Timeline, atFrame: number, by: number): void {
+export function rippleMarkersOpen(timeline: Timeline, atFrame: number, by: number): void {
   if (by === 0) return
   if (!markersRippleEnabled()) return
   for (const marker of timeline.markers) {
@@ -224,7 +224,7 @@ function rippleMarkersOpen(timeline: Timeline, atFrame: number, by: number): voi
  * preceding shift), point markers inside a removed range are dropped, and range
  * markers that would collapse to nothing are dropped too.
  */
-function rippleMarkersClose(timeline: Timeline, ranges: FrameRange[]): void {
+export function rippleMarkersClose(timeline: Timeline, ranges: FrameRange[]): void {
   if (!markersRippleEnabled()) return
   const merged = mergeRanges(ranges.filter((r) => r.end > r.start))
   if (!merged.length) return
@@ -1197,7 +1197,7 @@ function multicamName(groupId: string): string {
   return multicamGroupNames().get(groupId) ?? 'Multicam'
 }
 
-function multicamClipsOf(timeline: Timeline, groupId: string): Clip[] {
+export function multicamClipsOf(timeline: Timeline, groupId: string): Clip[] {
   const out: Clip[] = []
   for (const track of timeline.tracks) {
     for (const c of track.clips) if (c.multicamGroupId === groupId) out.push(c)
@@ -1228,7 +1228,7 @@ function multicamAtomicityViolation(timeline: Timeline, shiftingTrackIds: Set<st
   return undefined
 }
 
-function multicamManualRippleViolation(
+export function multicamManualRippleViolation(
   timeline: Timeline,
   shiftingTrackIds: Set<string>,
   atFrame: number
@@ -1360,7 +1360,7 @@ function rescaleWordTimings(clip: Clip, oldDuration: number): void {
   })
 }
 
-function setDuration(clip: Clip, newDuration: number): void {
+export function setDuration(clip: Clip, newDuration: number): void {
   const oldDuration = clip.durationFrames
   clip.durationFrames = newDuration
   rescaleWordTimings(clip, oldDuration)

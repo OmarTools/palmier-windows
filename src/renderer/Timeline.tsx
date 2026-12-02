@@ -129,6 +129,10 @@ interface DragState {
   /** Slip only: how far the source can travel left/right before it runs out. */
   slipMin?: number
   slipMax?: number
+  /** `DragState.MoveClipDrag.isDuplicate` - Alt held when the move began. */
+  duplicate?: boolean
+  /** `DragState.TrimDrag.isRipple` - Shift held on a trim edge. */
+  ripple?: boolean
 }
 
 /** `DragState.TimelineMarkerDrag` — Alt held while grabbing resizes instead of moving. */
@@ -242,6 +246,8 @@ export function TimelinePanel(): JSX.Element {
   const toggleKeyframeLane = useStore((s) => s.toggleKeyframeLane)
 
   const [drag, setDrag] = useState<DragState | null>(null)
+  /** `externalDragIsRippleInsert` - Ctrl held over a lane, frame + lane for the badge. */
+  const [dropHint, setDropHint] = useState<{ trackIndex: number; frame: number } | null>(null)
   const [markerDrag, setMarkerDrag] = useState<MarkerDragState | null>(null)
   /** right-click menu — `TimelineView.menu(for:)` / `emptyAreaMenu` */
   const [menu, setMenu] = useState<TimelineMenuState | null>(null)
@@ -288,6 +294,18 @@ export function TimelinePanel(): JSX.Element {
   reorderRef.current = reorder
   /** Row geometry for the pointer maths, refreshed each render (the `dragRef` pattern). */
   const geomRef = useRef<{ tops: number[]; heights: number[] }>({ tops: [], heights: [] })
+
+  // `draggingExited`/`performDragOperation` both clear the ripple-insert hint; a drag
+  // canceled outside the lanes only reports `dragend` on the source, which bubbles.
+  useEffect(() => {
+    const clear = (): void => setDropHint(null)
+    window.addEventListener('dragend', clear)
+    window.addEventListener('drop', clear)
+    return () => {
+      window.removeEventListener('dragend', clear)
+      window.removeEventListener('drop', clear)
+    }
+  }, [])
 
   const totalFrames = timelineFrames(timeline)
   const contentWidth = Math.max(600, totalFrames * zoom + 400)
@@ -342,6 +360,28 @@ export function TimelinePanel(): JSX.Element {
     if (!lanes) return
     const onWheel = (event: WheelEvent): void => {
       if (!event.altKey && !event.ctrlKey) return
+      // Chromium reports a trackpad pinch as a `wheel` with `ctrlKey` set, so a ctrl
+      // wheel is only Swift's horizontal pan when it looks physical: one large
+      // pixel-mode notch (or a line/page delta). A pinch is a stream of small pixel
+      // deltas and keeps the zoom path below.
+      const physicalCtrlWheel =
+        event.ctrlKey &&
+        !event.altKey &&
+        (event.deltaMode !== 0 || Math.abs(event.deltaY) >= 24)
+      if (physicalCtrlWheel) {
+        event.preventDefault()
+        // `scrollWheel`'s Cmd branch: `raw = deltaX || deltaY; delta = raw * 5;
+        // scrollX = origin.x - delta`. Chromium's pixel delta is ~10x AppKit's, so a
+        // pixel notch moves half its pixel count; line/page modes use AppKit's 5x.
+        const raw =
+          event.deltaMode === 0
+            ? (event.deltaX || event.deltaY) / 10
+            : event.deltaMode === 1
+              ? event.deltaX || event.deltaY
+              : (event.deltaX || event.deltaY) * 16
+        lanes.scrollLeft = Math.max(0, lanes.scrollLeft - raw * 5)
+        return
+      }
       event.preventDefault()
       const zoom0 = useStore.getState().zoom
       // `applyZoom`'s anchor: the frame under the cursor, read before the scale moves.
@@ -614,6 +654,11 @@ export function TimelinePanel(): JSX.Element {
       return
     }
 
+    // `let trimEdge = isOption ? nil : Self.trimEdge(...)` - Option suppresses the
+    // trim handles, so an Option grab on an edge falls through to a clip move (and,
+    // because Option was held, that move duplicates).
+    if (event.altKey && (kind === 'trim-start' || kind === 'trim-end')) kind = 'move'
+
     if (!selection.includes(clip.id)) {
       if (event.shiftKey) toggleSelect(clip.id)
       else select([clip.id])
@@ -670,12 +715,22 @@ export function TimelinePanel(): JSX.Element {
       origTrackIndex: trackIndex,
       speed: clip.speed || 1,
       delta: 0,
-      deltaTrack: 0
+      deltaTrack: 0,
+      duplicate: kind === 'move' && event.altKey,
+      // `let rippleTrim = isShift && onTrimHandle` - Option already turned an edge
+      // grab into a duplicate move above, so the two gestures never collide.
+      ripple: event.shiftKey && (kind === 'trim-start' || kind === 'trim-end')
     })
   }
 
   const commitDrag = (state: DragState): void => {
-    if (!timeline || state.delta === 0) {
+    if (!timeline) {
+      setDrag(null)
+      return
+    }
+    // `mouseUp` breaks before resolving a same-row, same-frame drop; a cross-track
+    // drop still commits even when the clip never moved horizontally.
+    if (state.delta === 0 && !(state.kind === 'move' && state.deltaTrack !== 0)) {
       setDrag(null)
       return
     }
@@ -695,8 +750,20 @@ export function TimelinePanel(): JSX.Element {
     void (async () => {
       if (state.kind === 'move') {
         const toFrame = Math.max(0, state.origStart + state.delta)
-        const moves: Record<string, unknown>[] = [{ clipId: state.clipId, toFrame }]
         const toTrack = state.origTrackIndex + state.deltaTrack
+        // Option+drag landing - `duplicateClipsToPositions`. The original stays put,
+        // the clone clears its destination region, and the clone becomes the selection.
+        if (state.duplicate) {
+          const res = await window.palmier.duplicateClips({ clipId: state.clipId, toTrack, toFrame })
+          if (res.ok) {
+            if (res.clipIds.length) useStore.getState().select(res.clipIds)
+          } else {
+            useStore.getState().notify(`Duplicate Clip: ${res.error}`, true)
+          }
+          setDrag(null)
+          return
+        }
+        const moves: Record<string, unknown>[] = [{ clipId: state.clipId, toFrame }]
         if (toTrack !== state.origTrackIndex && toTrack >= 0 && toTrack < timeline.tracks.length) {
           moves[0].toTrack = toTrack
         }
@@ -720,6 +787,16 @@ export function TimelinePanel(): JSX.Element {
             trimEndFrame: Math.max(0, target.trimEndFrame + sourceDelta)
           })
         }
+      } else if ((state.kind === 'trim-start' || state.kind === 'trim-end') && state.ripple) {
+        // `rippleTrimClip(clipId:edge:deltaFrames:propagateToLinked:)` - the whole
+        // linked group resizes and every later clip shifts in one undo step.
+        const res = await window.palmier.rippleTrim({
+          clipId: state.clipId,
+          edge: state.kind === 'trim-start' ? 'left' : 'right',
+          deltaFrames: state.delta,
+          propagateToLinked: true
+        })
+        if (!res.ok) useStore.getState().notify(`Ripple Trim: ${res.error}`, true)
       } else if (state.kind === 'trim-end') {
         const duration = Math.max(1, state.origDuration + state.delta)
         await run('set_clip_properties', {
@@ -918,16 +995,31 @@ export function TimelinePanel(): JSX.Element {
   }
 
   /**
-   * `TimelineView.registerForDraggedTypes([.fileURL])` — a file dropped from Explorer is
+   * The lane an insert edit uses: the hovered one when its type fits, otherwise the
+   * first compatible lane (Swift's `resolveDropPlan` mirrors a visual drop off the audio
+   * zone instead of refusing it). -1 means the timeline has no such track, in which
+   * case the caller falls back to `add_clips`, which can create one.
+   */
+  const rippleTrackIndex = (wantsAudio: boolean, preferred: Track | null, preferredIndex: number): number => {
+    const fits = (t: Track): boolean => (wantsAudio ? t.type === 'audio' : t.type !== 'audio')
+    if (preferred && fits(preferred)) return preferredIndex
+    return timeline ? timeline.tracks.findIndex(fits) : -1
+  }
+
+  /**
+   * `TimelineView.registerForDraggedTypes([.fileURL])` - a file dropped from Explorer is
    * imported first, then placed at the drop frame the same way the media panel's own
    * tile would land. The whole drop shares one settings check
    * (`addClipsWithSettingsCheck`), so a mismatched batch pauses once and lands together.
+   * Ctrl turns it into `insert_clips`: visuals and audio-only files each open a gap on
+   * their own track (one undo per group), exactly like `placeDroppedAssets(ripple:)`.
    */
   const dropFiles = async (
     files: File[],
     track: Track | null,
     trackIndex: number,
-    startFrame: number
+    startFrame: number,
+    insert: boolean
   ): Promise<void> => {
     const placements: { mediaRef: string; audio: boolean }[] = []
     const subtitles: { mediaRef: string; name?: string }[] = []
@@ -961,6 +1053,26 @@ export function TimelinePanel(): JSX.Element {
     await placeWithSettingsCheck(
       placements.map((p) => p.mediaRef),
       async () => {
+        if (insert) {
+          for (const wantsAudio of [false, true]) {
+            const group = placements.filter((p) => p.audio === wantsAudio)
+            if (!group.length) continue
+            const at = rippleTrackIndex(wantsAudio, track, trackIndex)
+            if (at === -1) {
+              // No compatible lane to open a gap on - let `add_clips` make one.
+              for (const p of group) {
+                await run('add_clips', clipArgs(p.mediaRef, p.audio, track, trackIndex, startFrame))
+              }
+            } else {
+              await run('insert_clips', {
+                trackIndex: at,
+                atFrame: startFrame,
+                entries: group.map((p) => ({ mediaRef: p.mediaRef }))
+              })
+            }
+          }
+          return
+        }
         let placed = 0
         for (const p of placements) {
           const args = clipArgs(p.mediaRef, p.audio, track, trackIndex, startFrame)
@@ -971,8 +1083,32 @@ export function TimelinePanel(): JSX.Element {
     )
   }
 
+  /** `externalDragFrame` - the ripple-insert badge follows the snapped pointer. */
+  const onLaneOver = (event: DragEvent, trackIndex: number): void => {
+    event.preventDefault()
+    if (!timeline) return
+    const types = Array.from(event.dataTransfer?.types ?? [])
+    const external = types.includes('Files') || types.includes('application/x-palmier-media')
+    if (!external || !event.ctrlKey) {
+      setDropHint((hint) => (hint ? null : hint))
+      return
+    }
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    const frame = Math.max(0, Math.round(snapTo((event.clientX - rect.left) / Math.max(0.01, zoom))))
+    setDropHint((hint) =>
+      hint && hint.trackIndex === trackIndex && hint.frame === frame ? hint : { trackIndex, frame }
+    )
+  }
+
+  const onLaneLeave = (event: DragEvent, trackIndex: number): void => {
+    const next = event.relatedTarget as Node | null
+    if (next && (event.currentTarget as HTMLElement).contains(next)) return
+    setDropHint((hint) => (hint && hint.trackIndex === trackIndex ? null : hint))
+  }
+
   const onDrop = (event: DragEvent, trackIndex: number): void => {
     event.preventDefault()
+    setDropHint(null)
     if (!timeline) return
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
     const startFrame = Math.max(0, Math.round(snapTo((event.clientX - rect.left) / Math.max(0.01, zoom))))
@@ -980,7 +1116,7 @@ export function TimelinePanel(): JSX.Element {
 
     const files = Array.from(event.dataTransfer.files ?? [])
     if (files.length) {
-      void dropFiles(files, track, trackIndex, startFrame)
+      void dropFiles(files, track, trackIndex, startFrame, event.ctrlKey)
       return
     }
 
@@ -1013,9 +1149,22 @@ export function TimelinePanel(): JSX.Element {
       })
       return
     }
-    void placeWithSettingsCheck([mediaRef], () =>
-      run('add_clips', clipArgs(mediaRef, entry?.type === 'audio', track, trackIndex, startFrame, source))
-    )
+    const wantsAudio = entry?.type === 'audio'
+    const insert = event.ctrlKey
+    void placeWithSettingsCheck([mediaRef], async () => {
+      // Ctrl-held drop - `placeDroppedAssets(ripple: true)` -> `rippleInsertClips`.
+      // The gap opens on the target and every sync-locked track in one undo.
+      if (insert) {
+        const at = rippleTrackIndex(!!wantsAudio, track, trackIndex)
+        if (at !== -1) {
+          const clip: Record<string, unknown> = { mediaRef }
+          if (source) clip.source = source
+          await run('insert_clips', { trackIndex: at, atFrame: startFrame, entries: [clip] })
+          return
+        }
+      }
+      await run('add_clips', clipArgs(mediaRef, !!wantsAudio, track, trackIndex, startFrame, source))
+    })
   }
 
   /**
@@ -1362,6 +1511,9 @@ export function TimelinePanel(): JSX.Element {
                 nameOf={nameOf}
                 onBeginDrag={beginDrag}
                 onDrop={onDrop}
+                onLaneOver={onLaneOver}
+                onLaneLeave={onLaneLeave}
+                rippleHintFrame={dropHint?.trackIndex === trackIndex ? dropHint.frame : null}
                 onLanePointer={onLanePointer}
                 onClipMenu={openClipMenu}
                 onLaneMenu={openLaneMenu}
@@ -1660,6 +1812,10 @@ interface TrackRowProps {
   nameOf: (clip: Clip) => string
   onBeginDrag: (event: ReactMouseEvent, kind: DragState['kind'], clip: Clip, trackIndex: number) => void
   onDrop: (event: DragEvent, trackIndex: number) => void
+  onLaneOver: (event: DragEvent, trackIndex: number) => void
+  onLaneLeave: (event: DragEvent, trackIndex: number) => void
+  /** Frame the Ctrl-drop's "Ripple Insert" badge sits on, for this lane only. */
+  rippleHintFrame: number | null
   onLanePointer: (event: ReactMouseEvent, trackIndex: number) => void
   onClipMenu: (event: ReactMouseEvent, clip: Clip, trackIndex: number) => void
   onLaneMenu: (event: ReactMouseEvent, trackIndex: number) => void
@@ -1675,8 +1831,8 @@ interface TrackRowProps {
 function TrackRow(props: TrackRowProps): JSX.Element {
   const {
     track, trackIndex, height, timeline, zoom, selection, drag, nameOf,
-    onBeginDrag, onDrop, onLanePointer, onClipMenu, onLaneMenu, onHeaderGesture, run, kf,
-    offsets
+    onBeginDrag, onDrop, onLaneOver, onLaneLeave, rippleHintFrame,
+    onLanePointer, onClipMenu, onLaneMenu, onHeaderGesture, run, kf, offsets
   } = props
 
   // `TimelineHeaderView`'s inline rename: double-click the label, Enter/Tab/blur commits,
@@ -1802,15 +1958,44 @@ function TrackRow(props: TrackRowProps): JSX.Element {
         style={{ width: '100%' }}
         onMouseDown={(e) => onLanePointer(e, trackIndex)}
         onContextMenu={(e) => onLaneMenu(e, trackIndex)}
-        onDragOver={(e) => e.preventDefault()}
+        onDragOver={(e) => onLaneOver(e, trackIndex)}
+        onDragLeave={(e) => onLaneLeave(e, trackIndex)}
         onDrop={(e) => onDrop(e, trackIndex)}
       >
+        {/* `drawRippleInsertIndicator` + `drawRippleInsertBadge` - the snapped cut
+            line and its label while Command/Ctrl is held over this lane. */}
+        {rippleHintFrame !== null && (
+          <div className="tl-ripple-insert" style={{ left: rippleHintFrame * zoom }}>
+            <span className="tl-ripple-badge">{t('Ripple Insert')}</span>
+          </div>
+        )}
+        {drag?.kind === 'move' && drag.duplicate &&
+          drag.origTrackIndex + drag.deltaTrack === trackIndex && (() => {
+            // `isDuplicate ? 1.0 : 0.3` - the original stays at full strength and a
+            // ghost shows where the clone will land.
+            const source = timeline.tracks[drag.origTrackIndex]?.clips.find((c) => c.id === drag.clipId)
+            if (!source) return null
+            const ghostStart = Math.max(0, drag.origStart + drag.delta)
+            return (
+              <div
+                className={`tl-clip tl-clone-ghost type-${source.mediaType}`}
+                style={{
+                  left: ghostStart * zoom,
+                  width: Math.max(4, drag.origDuration * zoom - 1)
+                }}
+              >
+                {drag.origDuration * zoom >= 56 && (
+                  <span className="tl-clip-label">{nameOf(source)}</span>
+                )}
+              </div>
+            )
+          })()}
         {track.clips.map((clip) => {
           const isDragging = drag?.clipId === clip.id
           let start = clip.startFrame
           let duration = clip.durationFrames
           if (isDragging && drag) {
-            if (drag.kind === 'move') start = drag.origStart + drag.delta
+            if (drag.kind === 'move' && !drag.duplicate) start = drag.origStart + drag.delta
             if (drag.kind === 'trim-end') duration = Math.max(1, drag.origDuration + drag.delta)
             if (drag.kind === 'trim-start') {
               const shift = Math.max(-Math.floor(drag.origTrimStart / drag.speed), Math.min(drag.origDuration - 1, drag.delta))
@@ -1827,6 +2012,8 @@ function TrackRow(props: TrackRowProps): JSX.Element {
               key={clip.id}
               className={`tl-clip type-${clip.mediaType} ${selected ? 'is-selected' : ''} ${
                 drag?.kind === 'slip' && drag.clipId === clip.id ? 'is-slipping' : ''
+              } ${
+                drag?.kind === 'move' && drag.duplicate && drag.clipId === clip.id ? 'is-duplicate-source' : ''
               }`}
               style={{ left: start * zoom, width: clipWidth }}
               data-clip={clip.id}

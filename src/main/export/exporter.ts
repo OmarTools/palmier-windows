@@ -49,7 +49,15 @@ export type ExportJobStatus =
   | 'queued'
 
 export type ExportMode = 'palmier' | 'xml' | 'fcpxml' | 'video' | 'audio'
-export type ExportCodec = 'H.264' | 'H.265' | 'ProRes'
+export type ExportCodec = 'H.264' | 'H.265' | 'ProRes' | 'HEVC 10-bit HDR'
+
+/** `ExportFormat.isHDR` - the HEVC Main10 BT.2020 HLG codec. */
+export function isHdrCodec(codec?: string): boolean {
+  return /hdr|10-bit/i.test((codec ?? '').trim())
+}
+
+/** `FCPXMLVersion.allCases` - the literal allow-list Resolve/FCP gate import on. */
+export const FCPXML_VERSIONS = ['1.10', '1.11', '1.12', '1.13', '1.14'] as const
 
 /**
  * `ExportJobSource` in `Export/ExportQueue.swift` — only `.agent` exports post a system
@@ -95,6 +103,8 @@ export interface ExportOptions {
   includeVideo?: boolean
   filters?: boolean
   fcpxmlTarget?: string
+  /** FCPXML `version` attribute (allow-list 1.10-1.14, default 1.10) */
+  fcpxmlVersion?: string
   timelineId?: string
   /**
    * Export only this project-frame window (video mode). The window is shifted to
@@ -1594,7 +1604,15 @@ export function buildFilterGraph(
 
   // export-resolution presets resize the SHORT edge of the canvas, preserving aspect
   const targetSize = outputSizeFor(width, height, options.resolution)
-  const vTail = targetSize ? '[vpre]' : '[vout]'
+  // HEVC 10-bit HDR - `HDRVideoExporter` converts every SDR BT.709 frame to BT.2020 HLG
+  // instead of merely relabelling the stream (relabelling blows out SDR midtones). zscale
+  // does the same conversion here, with BT.2408's ~203-nit mapping for SDR white.
+  const hdr = isHdrCodec(options.codec)
+  const hdrChain =
+    'zscale=matrixin=bt709:transferin=bt709:primariesin=bt709:matrix=bt2020nc:' +
+    'transfer=arib-std-b67:primaries=bt2020:rangein=tv:range=tv:dither=error_diffusion,' +
+    'format=yuv420p10le'
+  const vTail = targetSize ? '[vpre]' : hdr ? '[vhdr]' : '[vout]'
   if (vseg.length === 1) {
     vseg.push(`[base]null${vTail}`)
   } else {
@@ -1602,7 +1620,9 @@ export function buildFilterGraph(
     if (/\[[^\]]+\]$/.test(last)) vseg[vseg.length - 1] = last.replace(/\[[^\]]+\]$/, vTail)
   }
   if (targetSize) {
-    vseg.push(`${vTail}scale=${targetSize.w}:${targetSize.h}:flags=lanczos[vout]`)
+    vseg.push(`${vTail}scale=${targetSize.w}:${targetSize.h}:flags=lanczos${hdr ? ',' + hdrChain : ''}[vout]`)
+  } else if (hdr) {
+    vseg.push(`[vhdr]${hdrChain}[vout]`)
   }
 
   // ---- audio segments
@@ -1695,7 +1715,7 @@ interface OutputProfile {
   extra: string[]
 }
 
-function outputProfile(options: ExportOptions): OutputProfile {
+export function outputProfile(options: ExportOptions): OutputProfile {
   const codec = (options.codec ?? 'H.264').trim()
   const audio = options.includeAudio !== false
   const acodec = audio ? ['-c:a', 'aac', '-b:a', '192k'] : ['-an']
@@ -1703,6 +1723,22 @@ function outputProfile(options: ExportOptions): OutputProfile {
     return {
       vcodec: ['-c:v', 'prores_ks', '-profile:v', '3'],
       acodec: audio ? ['-c:a', 'pcm_s16le'] : ['-an'],
+      extra: ['-movflags', '+faststart'],
+    }
+  }
+  if (isHdrCodec(codec)) {
+    // HEVC Main10, BT.2020 + HLG - the QuickTime counterpart of `HDRVideoExporter`.
+    // The zscale chain at the end of the graph already carried the pixels; these args
+    // pin the container tags so a player reads HDR even if a filter drops frame metadata.
+    return {
+      vcodec: [
+        '-c:v', 'libx265', '-preset', 'medium', '-crf', '20',
+        '-profile:v', 'main10', '-pix_fmt', 'yuv420p10le',
+        '-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67',
+        '-colorspace', 'bt2020nc', '-color_range', 'tv',
+        '-tag:v', 'hvc1'
+      ],
+      acodec,
       extra: ['-movflags', '+faststart'],
     }
   }
@@ -1863,9 +1899,14 @@ export function buildFCPXML(
   const dur = timelineEndFrames(timeline)
   const secs = (frames: number): string => `${round(frames / rate, 4)}s`
   const L: string[] = []
+  // `FCPXMLVersion` - the version attribute is the only thing that changes between
+  // releases; every element this writer emits has existed since FCPXML 1.1.
+  const version = (FCPXML_VERSIONS as readonly string[]).includes(options.fcpxmlVersion ?? '')
+    ? options.fcpxmlVersion!
+    : '1.10'
   L.push('<?xml version="1.0" encoding="UTF-8"?>')
   L.push('<!DOCTYPE fcpxml>')
-  L.push('<fcpxml version="1.9">')
+  L.push(`<fcpxml version="${version}">`)
   L.push(`  <format id="r1" name="FFVideoFormat1080p${Math.round(rate) <= 60 ? Math.round(rate) : 30}" frameDuration="${fd}" width="${w}" height="${h}"/>`)
   L.push('  <assets>')
 
@@ -2320,16 +2361,18 @@ function stagingPath(finalPath: string, jobId: string, ext: string): string {
   return path.join(dir, `.${stem}-${jobId}.partial.${ext}`)
 }
 
-function defaultExt(mode: ExportMode): string {
+function defaultExt(mode: ExportMode, codec?: string): string {
   if (mode === 'xml' || mode === 'fcpxml') return mode
   if (mode === 'palmier') return 'palmier'
   if (mode === 'audio') return 'm4a'
-  return 'mp4'
+  return isHdrCodec(codec) ? 'mov' : 'mp4'
 }
 
 function normalizeCodec(c?: string): ExportCodec {
   const s = (c ?? 'H.264').trim()
   if (/prores/i.test(s)) return 'ProRes'
+  // Must precede the plain-HEVC test: "HEVC 10-bit HDR" also matches /hevc/.
+  if (isHdrCodec(s)) return 'HEVC 10-bit HDR'
   if (/265|hevc/i.test(s)) return 'H.265'
   return 'H.264'
 }

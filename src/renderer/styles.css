@@ -2580,6 +2580,19 @@ button.ms-header.collapsible:hover {
   box-shadow: 0 0 0 1px var(--accent);
 }
 
+/* Option+drag duplicate - the source stays put and a dashed ghost previews the
+   clone's landing (`TimelineView` draws the moving copy at reduced alpha). */
+.tl-clone-ghost {
+  opacity: 0.55;
+  border-style: dashed;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.tl-clip.is-duplicate-source {
+  cursor: copy;
+}
+
 /* `ClipRenderer.drawLabelBar` — a 16px bar across the clip's top carrying the
    name and duration timecode; the body visuals live below it. Width gating
    (56px unselected / 32px selected) happens in Timeline.tsx (`showsLabel`). */
@@ -2711,6 +2724,35 @@ button.ms-header.collapsible:hover {
   background: #ffd166;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
   z-index: 3;
+  pointer-events: none;
+}
+
+/* Ctrl-drop ripple insert - `drawRippleInsertIndicator`: the cut line plus its
+   "Ripple Insert" badge at the snapped drop frame. Blue so it reads apart from the
+   razor's amber guide. */
+.tl-ripple-insert {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(78, 132, 255, 0.55);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.tl-ripple-badge {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(15, 18, 26, 0.92);
+  border: 1px solid var(--accent);
+  color: #cfdcff;
+  font-size: 10px;
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -3023,6 +3065,47 @@ button.ms-header.collapsible:hover {
   color: var(--fg-faint);
   font-style: normal;
   font-size: 11px;
+}
+
+/* `TitleTabBar` - Content / Animate / Video / Adjust / Audio / Multicam. The bar is
+   hidden when the selection only has one shape, so a lone audio or text clip never
+   grows a one-item strip. */
+.insp-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--bg-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+}
+
+.insp-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.insp-tab {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--fg-faint);
+  font: inherit;
+  font-size: 11px;
+  padding: 7px 8px 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.insp-tab:hover {
+  color: var(--fg-dim);
+}
+
+.insp-tab.on {
+  color: var(--fg);
+  border-bottom-color: var(--accent);
 }
 
 .badge {
@@ -6354,6 +6437,14 @@ button.ms-header.collapsible:hover {
 .ex-fcpxml-version {
   font-weight: 600;
   color: var(--fg-dim);
+}
+
+/* `FCPXMLVersion.compatibilityNote` - one line, ellipsized if the pane is narrow. */
+.ex-fcpxml-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ex-note {

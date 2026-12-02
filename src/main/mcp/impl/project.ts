@@ -25,7 +25,10 @@ import {
 import { storageDir, writePackage, PROJECT_EXT } from '../../store'
 import { packageHasThumbnail, scheduleThumbnailGeneration } from '../../thumbnails'
 import type { HomeDeleteResult, HomeProjectEntry } from '@shared/api'
-import { exportTimeline, getExportQueue, queuePositions, planExport, ExportJob, ExportRequest } from '../../export/exporter'
+import {
+  exportTimeline, getExportQueue, queuePositions, planExport,
+  ExportJob, ExportRequest, FCPXML_VERSIONS, isHdrCodec
+} from '../../export/exporter'
 import { analyzeAudioFile } from '../../analysis/beats'
 import {
   ID_PREFIXES, newId, makeClip, defaultTransform, defaultCrop,
@@ -541,7 +544,8 @@ export const manageProject = (args: Record<string, unknown>): ToolOutput => {
 // ---------------------------------------------------------------------------
 
 function exportExt(mode: string, codec: string): string {
-  if (mode === 'video') return codec === 'ProRes' ? 'mov' : 'mp4'
+  // `ExportFormat.fileExtension`: ProRes and HEVC 10-bit HDR are QuickTime (.mov).
+  if (mode === 'video') return codec === 'ProRes' || isHdrCodec(codec) ? 'mov' : 'mp4'
   if (mode === 'palmier') return PROJECT_EXT
   return mode // xml | fcpxml
 }
@@ -654,14 +658,14 @@ function queuePositionOf(jobId: string): number {
 export const exportProject = async (args: Record<string, unknown>, ctx?: { source?: string }): Promise<ToolOutput> => {
   validateUnknownKeys(
     args,
-    ['mode', 'codec', 'resolution', 'outputPath', 'overwrite', 'fcpxmlTarget', 'timelineId', 'dryRun', 'wait', 'timeoutMs', 'range'],
+    ['mode', 'codec', 'resolution', 'outputPath', 'overwrite', 'fcpxmlTarget', 'fcpxmlVersion', 'timelineId', 'dryRun', 'wait', 'timeoutMs', 'range'],
     'export_project',
   )
   const mode = optEnum(args, 'mode', ['video', 'xml', 'fcpxml', 'palmier'] as const) ?? 'video'
-  const codec = optEnum(args, 'codec', ['H.264', 'H.265', 'ProRes'] as const)
+  const codec = optEnum(args, 'codec', ['H.264', 'H.265', 'ProRes', 'HEVC 10-bit HDR'] as const)
   const resolution = optEnum(args, 'resolution', ['720p', '1080p', '2K', '4K', 'Match Timeline'] as const)
   if (mode !== 'video') {
-    if (codec !== undefined) throw new ToolError('export_project: codec only applies to video mode (expected one of: H.264, H.265, ProRes)')
+    if (codec !== undefined) throw new ToolError('export_project: codec only applies to video mode (expected one of: H.264, H.265, ProRes, HEVC 10-bit HDR)')
     if (resolution !== undefined) throw new ToolError('export_project: resolution only applies to video mode')
   }
   const overwrite = optBool(args, 'overwrite') ?? true
@@ -683,6 +687,13 @@ export const exportProject = async (args: Record<string, unknown>, ctx?: { sourc
     if (rangeEndFrame <= rangeStartFrame) throw new ToolError('export_project: range.endFrame must be after range.startFrame')
   }
   const fcpxmlTarget = optEnum(args, 'fcpxmlTarget', ['resolve', 'fcp'] as const)
+  // `FCPXMLVersion` - the allow-list Resolve/FCP gate import on; 1.10 is the broadest.
+  const fcpxmlVersion = optEnum(args, 'fcpxmlVersion', FCPXML_VERSIONS)
+  if (fcpxmlVersion !== undefined && mode !== 'fcpxml') {
+    throw new ToolError(
+      `export_project: fcpxmlVersion only applies to fcpxml mode (expected one of: ${FCPXML_VERSIONS.join(', ')})`
+    )
+  }
   const timelineIdArg = optString(args, 'timelineId')
 
   let timeline: Timeline
@@ -717,6 +728,7 @@ export const exportProject = async (args: Record<string, unknown>, ctx?: { sourc
     ...(mode === 'video' ? { codec: codecName, resolution: resolution ?? 'Match Timeline' } : {}),
     overwrite,
     fcpxmlTarget: fcpxmlTarget ?? 'resolve',
+    ...(mode === 'fcpxml' ? { fcpxmlVersion: fcpxmlVersion ?? '1.10' } : {}),
     timelineId: timeline.id,
     ...(store.projectPath ? { projectPath: store.projectPath } : {}),
     ...(rangeStartFrame !== undefined ? { rangeStartFrame, rangeEndFrame } : {}),
