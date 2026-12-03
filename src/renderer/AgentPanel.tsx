@@ -21,7 +21,7 @@
  *    (empty state when `!canStream`, and above the input whenever messages exist
  *    but no key does). This build is the original's *misconfigured* account
  *    state (no backend), so the capsule keeps the original's action → honest
- *    failure line, the same flow `AccountChrome`'s Sign in row uses.
+ *    failure line, the same flow the Home window's sign-in row uses.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentBlock, AgentEvent, AgentMessage, AgentStateView } from '@shared/agent'
@@ -29,7 +29,7 @@ import { EFFORTS, KNOWN_MODELS } from '@shared/agent-settings'
 import type { AgentProvider, ReasoningEffort } from '@shared/agent-settings'
 import { useStore } from './store'
 import { t } from './i18n'
-import { NO_BACKEND } from './AccountChrome'
+import { NO_BACKEND } from './account'
 import logoAnthropic from './assets/claude.png'
 import logoOpenAI from './assets/logo-openai.png'
 
@@ -253,8 +253,8 @@ function StarterPrompts({ onPick }: { onPick: (prompt: string) => void }): JSX.E
  * only" → the per-provider add-a-key link, in the original's order. The primary
  * action keeps the original's `signInWithGoogle` door; this build's account
  * service is the original's *misconfigured* one (`BackendConfig` ships no Clerk
- * key), so the round trip cannot happen — like `AccountChrome`'s Sign in row, it
- * surfaces the honest reason instead of pretending to reach Google.
+ * key), so the round trip cannot happen — like the Home window's sign-in row,
+ * it surfaces the honest reason instead of pretending to reach Google.
  */
 function MissingKeyState({ provider }: { provider: AgentProvider }): JSX.Element {
   const setSettingsOpen = useStore((s) => s.setSettingsOpen)

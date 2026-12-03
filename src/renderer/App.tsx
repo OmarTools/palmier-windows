@@ -385,6 +385,23 @@ function useMenu(): void {
 }
 
 /**
+ * The project name in the OS title bar. The original gets this from `NSWindow.title`
+ * (`EditorWindowController` sets it whenever the document's name or dirty flag changes);
+ * Electron follows `document.title`, so one effect puts the same string in the native top
+ * bar and removes the need for a project-name label in the timeline toolbar. The dot is
+ * the toolbar's old unsaved marker, kept because the title is now the only place the
+ * document state shows.
+ */
+function useWindowTitle(): void {
+  const name = useStore((s) => s.snapshot?.projectName)
+  const dirty = useStore((s) => s.snapshot?.dirty)
+  useEffect(() => {
+    const project = name?.trim() || 'Untitled'
+    document.title = `${dirty ? '● ' : ''}${project} — Palmier Pro`
+  }, [name, dirty])
+}
+
+/**
  * `EditorWindowController`'s left-mouse-down monitor (its `handlePanelClick`): a press
  * that lands inside a panel *names* it, and the name is what `` ` `` maximizes and what
  * the View menu's enablement reads. A press that lands on a divider or in a dialog walks
@@ -726,6 +743,7 @@ export function App(): JSX.Element {
   useTextLayerBridge()
   useShortcuts()
   useMenu()
+  useWindowTitle()
   usePanelFocus()
   const agentOpen = useStore((s) => s.agentOpen)
   const preset = useStore((s) => s.layoutPreset)

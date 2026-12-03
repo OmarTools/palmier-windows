@@ -3627,6 +3627,13 @@ function buildAppMenu(): void {
           label: mh('Keyboard Shortcuts', 'Ctrl+Shift+/'),
           click: () => showHelp('shortcuts')
         },
+        // The toolbar's old MCP pill lives here now: an informational row names the
+        // endpoint, and the item below opens the same pane the pill used to advertise.
+        // No id — informational labels never join the chord table.
+        {
+          label: `MCP Server · 127.0.0.1:${mcpServer.port}`,
+          enabled: false
+        },
         {
           label: mt('MCP Instructions'),
           click: () => showHelp('mcp')

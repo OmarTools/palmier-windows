@@ -66,57 +66,25 @@ textarea {
   flex: none;
 }
 
-.brand {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding-right: 6px;
-}
-
-.brand-mark {
-  color: var(--accent);
-  font-size: 16px;
-}
-
-.brand-name {
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.brand-ed {
-  color: var(--fg-faint);
-  font-size: 11px;
-}
-
 .toolbar-group {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
+/* A hairline between the tab-strip toggle and the editing tools; the strip is grouped by
+   job now, not by brand, so the one divider carries the only visual break. */
+.toolbar-divider {
+  width: 1px;
+  height: 18px;
+  flex: none;
+  background: var(--line);
+}
+
 .spacer {
   flex: 1;
 }
 
-.project-name {
-  color: var(--fg-dim);
-  margin-left: 6px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--warn);
-  display: inline-block;
-}
 
 .btn {
   background: var(--bg-3);
@@ -235,27 +203,6 @@ textarea {
 /* The header's ◆, lit while lanes are open or a volume keyframe sits under the playhead. */
 .icon.is-on {
   color: var(--tc);
-}
-
-.mcp-pill {
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  color: var(--fg-dim);
-  letter-spacing: 0.04em;
-}
-
-.mcp-pill.on {
-  color: #b7f5d8;
-  border-color: #245c44;
-  background: #12281f;
-}
-
-.mcp-pill.off {
-  color: #ffc7cb;
-  border-color: #65313b;
-  background: #2a1417;
 }
 
 select,
@@ -7752,118 +7699,6 @@ button.ms-header.collapsible:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-}
-
-/* `UserAvatarButton` + `AccountPopoverCard` (IdentityViews.swift · AccountPopoverCard.swift)
-   — the 26px hover-highlight box around the signed-out avatar, and the 280px card under it.
-   `position: fixed`, top/right from the button's viewport rect (see AccountChrome.tsx): the
-   tool row's horizontal scroller would clip an absolutely positioned card away. */
-.acct-wrap {
-  position: relative;
-  display: inline-flex;
-}
-.acct-btn {
-  width: 26px; /* `IconSize.lg` */
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 6px; /* `Radius.sm` */
-  background: transparent;
-  color: var(--fg-dim); /* `Text.secondary` */
-  cursor: pointer;
-}
-.acct-btn:hover {
-  background: rgba(255, 255, 255, 0.08); /* `Opacity.faint` */
-}
-.acct-btn[aria-expanded='true'] {
-  background: rgba(255, 255, 255, 0.1); /* `Opacity.soft` while presented */
-}
-.acct-pop {
-  position: fixed;
-  z-index: 90;
-  width: 280px; /* `cardWidth` */
-  padding: 10px; /* `Spacing.md` */
-  display: flex;
-  flex-direction: column;
-  gap: 6px; /* `Spacing.sm` */
-  background: var(--bg-2);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
-}
-.acct-identity {
-  display: flex;
-  align-items: center;
-  gap: 10px; /* `Spacing.md` */
-}
-.acct-avatar {
-  width: 30px; /* `IconSize.xl` */
-  height: 30px;
-  flex: none;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.1); /* `Interaction.fill(.soft)` */
-  color: rgba(255, 255, 255, 0.68); /* `Text.tertiary` */
-}
-.acct-primary {
-  min-width: 0;
-  font-size: 13px; /* `FontSize.md` */
-  font-weight: 500; /* `.medium` */
-  color: var(--fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.acct-div {
-  height: 1px;
-  background: var(--line-soft); /* `Divider().overlay(Border.subtle)` */
-}
-.acct-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 2px; /* `Spacing.xxs` */
-}
-.acct-row {
-  display: flex;
-  align-items: center;
-  gap: 4px; /* `Spacing.xs` */
-  width: 100%;
-  padding: 4px 6px; /* v `Spacing.xs`, h `Spacing.sm` */
-  border: 0;
-  border-radius: 6px; /* `hoverHighlight(cornerRadius: Radius.sm)` */
-  background: transparent;
-  color: var(--fg-dim); /* `Text.secondary` */
-  font: inherit;
-  font-size: 11px; /* `FontSize.sm` */
-  text-align: left;
-  cursor: pointer;
-}
-.acct-row:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-}
-.acct-row:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.acct-row > span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.acct-row svg {
-  flex: none;
-}
-.acct-error {
-  font-size: 10px; /* `FontSize.xs` */
-  line-height: 1.45;
-  color: var(--danger); /* `Status.error` */
 }
 
 

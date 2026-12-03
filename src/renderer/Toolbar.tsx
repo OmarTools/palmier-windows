@@ -1,27 +1,22 @@
 /**
- * Toolbar — the timeline-tabs toggle, project, history, tool modes, playhead edits, zoom,
- * export, and MCP status.
+ * Toolbar — the timeline pane's local command strip: timeline-tabs toggle, tool modes,
+ * playhead edits, text/marker tools, Export, and zoom.
  *
- * Layout follows `ToolbarView.swift`: `timelineTabsButton` leads (before Undo/Redo and the
- * tool-mode buttons — switching timelines is the tab strip's job now, this only shows and
- * hides it) · undo/redo · Pointer/Razor/Trim · Split/Trim Start/Trim End · Add Text/
- * Marker(+Ripple menu) … spacer … Agent/Settings/MCP/Export … account avatar … Zoom −/slider/+.
- * Every button runs through `runAction`, so it is the same command as the menu item
- * and the key that does the same job. The avatar after Export is the title bar's
- * `UserAvatarButton` (`TitleBarTrailingView` puts it right behind the Export capsule) —
- * see `AccountChrome.tsx`.
+ * The window-level commands that used to share this row now live in the native top bar
+ * where the OS expects them: New/Open/Export in **File**, Undo/Redo and the playhead edits
+ * in **Edit**, the Agent panel in **View**, Settings in the app menu, and the MCP endpoint
+ * in **Help**. The project name moved to the window title (`useWindowTitle` in App.tsx),
+ * and the signed-out account avatar is gone — this build has no account backend, so it was
+ * a dead entry point. What remains is only what edits the timeline, so every control has
+ * one clear home. Every button still runs through `runAction`, the same command as its
+ * menu item and keyboard shortcut.
  */
 import { useEffect, useRef, useState } from 'react'
 import { useStore, minZoomScale } from './store'
 import { runAction } from './actions'
-import { UserAvatarButton } from './AccountChrome'
 import { t } from './i18n'
 
 export function Toolbar(): JSX.Element {
-  const snapshot = useStore((s) => s.snapshot)
-  const agentOpen = useStore((s) => s.agentOpen)
-  const setAgentOpen = useStore((s) => s.setAgentOpen)
-  const setSettingsOpen = useStore((s) => s.setSettingsOpen)
   const setExportOpen = useStore((s) => s.setExportOpen)
   const selection = useStore((s) => s.selection)
   const toolMode = useStore((s) => s.toolMode)
@@ -33,11 +28,8 @@ export function Toolbar(): JSX.Element {
   const [rippleMenu, setRippleMenu] = useState(false)
   const rippleRef = useRef<HTMLSpanElement | null>(null)
   const [ripplePos, setRipplePos] = useState<{ top: number; left: number } | null>(null)
-  const canUndo = snapshot?.canUndo ?? false
-  const canRedo = snapshot?.canRedo ?? false
   const timelineCount = useStore((s) => s.snapshot?.doc.timelines.length ?? 0)
   const tabsExpanded = useStore((s) => s.timelineTabsExpanded)
-  const [mcp, setMcp] = useState(true)
 
   // The zoom slider rides in log space, the way SwiftUI's `Slider` was fed `exp`/`log` in
   // `ToolbarView.zoomControls` — every notch is a proportional zoom, not a fixed one.
@@ -45,16 +37,8 @@ export function Toolbar(): JSX.Element {
   const logMax = Math.log(40)
   const zoomLog = Math.min(logMax, Math.max(logMin, Math.log(Math.min(40, Math.max(minZoom, zoom)))))
 
-  const projectName = snapshot?.projectName || t('Untitled')
   // `EditorViewModel.isTimelineTabBarExpanded` — `timelineTabBarExpandedOverride ?? count > 1`.
   const tabsShown = tabsExpanded ?? timelineCount > 1
-
-  const undo = async (): Promise<void> => {
-    await window.palmier.undo()
-  }
-  const redo = async (): Promise<void> => {
-    await window.palmier.redo()
-  }
 
   const closeRipple = (): void => {
     setRipplePos(null)
@@ -92,35 +76,9 @@ export function Toolbar(): JSX.Element {
     }
   }, [rippleMenu])
 
-  // MCP pill: poll the local endpoint every 5 s (the toolbar no longer carries an export
-  // status chip — completion is the top-right toast, and the sheet owns the queue).
-  useEffect(() => {
-    let alive = true
-    const probe = async (): Promise<void> => {
-      try {
-        const res = await fetch('http://127.0.0.1:19789/mcp', { method: 'OPTIONS' })
-        if (alive) setMcp(res.status < 500)
-      } catch {
-        if (alive) setMcp(false)
-      }
-    }
-    void probe()
-    const id = window.setInterval(() => void probe(), 5000)
-    return () => {
-      alive = false
-      window.clearInterval(id)
-    }
-  }, [])
-
   return (
     <header className="toolbar">
-      <div className="brand">
-        <span className="brand-mark">◑</span>
-        <span className="brand-name">Palmier</span>
-        <span className="brand-ed">Pro · Windows</span>
-      </div>
-
-      {/* `ToolbarView.timelineTabsButton` — first control, ahead of Undo/Redo. */}
+      {/* `ToolbarView.timelineTabsButton` — first control, ahead of the tools. */}
       <div className="toolbar-group">
         <button
           className={`btn tabs-btn${tabsShown ? ' active' : ''}`}
@@ -133,23 +91,7 @@ export function Toolbar(): JSX.Element {
         </button>
       </div>
 
-      <div className="toolbar-group">
-        <button className="btn" onClick={() => runAction('newProject')}>{t('New')}</button>
-        <button className="btn" onClick={() => runAction('openProject')}>{t('Open')}</button>
-        <span className="project-name" title={snapshot?.projectPath ?? ''}>
-          {projectName}
-          {snapshot?.dirty ? <i className="dot" title={t('Unsaved changes')} /> : null}
-        </span>
-      </div>
-
-      <div className="toolbar-group">
-        <button className="btn" onClick={() => void undo()} disabled={!canUndo} title={snapshot?.undoActionName ?? t('Undo (Ctrl+Z)')}>
-          {t('↶ Undo')}
-        </button>
-        <button className="btn" onClick={() => void redo()} disabled={!canRedo} title={snapshot?.redoActionName ?? t('Redo (Ctrl+Shift+Z)')}>
-          {t('↷ Redo')}
-        </button>
-      </div>
+      <span className="toolbar-divider" aria-hidden="true" />
 
       {/* `toolModeButton` — Pointer / Razor / Trim */}
       <div className="toolbar-group tool-group" role="group" aria-label={t('Tools')}>
@@ -262,20 +204,9 @@ export function Toolbar(): JSX.Element {
 
       <div className="spacer" />
 
+      {/* Export stays one click away: it is the end of every timeline edit, and the only
+          primary action in the strip. New/Open/Save live in File alongside it. */}
       <div className="toolbar-group">
-        <button
-          className={`btn ${agentOpen ? 'primary' : ''}`}
-          onClick={() => setAgentOpen(!agentOpen)}
-          title={t("In-app agent chat (the original's AI panel)")}
-        >
-          {t('✦ Agent')}
-        </button>
-        <button className="btn" onClick={() => setSettingsOpen(true)} title={t('Settings')}>
-          ⚙
-        </button>
-        <span className={`mcp-pill ${mcp ? 'on' : 'off'}`} title={t('MCP endpoint for agent control')}>
-          MCP :19789 {mcp ? '●' : '○'}
-        </span>
         <button
           className="btn primary"
           onClick={() => setExportOpen(true)}
@@ -283,8 +214,6 @@ export function Toolbar(): JSX.Element {
         >
           {t('Export')}
         </button>
-        {/* `TitleBarTrailingView`'s last item: Export · UserAvatarButton. */}
-        <UserAvatarButton />
       </div>
 
       {/* Zoom — `zoomButton("minus.magnifyingglass")` · slider · `zoomButton("plus.magnifyingglass")`,
