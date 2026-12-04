@@ -7,11 +7,22 @@ import path from 'path'
 let ffmpegPath: string | null = null
 let ffprobePath: string | null = null
 
+/**
+ * Electron's `fs` reads through `app.asar`, but `child_process.spawn` does not: a
+ * binary addressed as `resources/app.asar/...` cannot be executed. electron-builder's
+ * `asarUnpack` writes the real file beside it under `app.asar.unpacked`, so packaged
+ * paths are redirected there. Dev paths never contain the marker and pass through.
+ */
+function unpackedBinary(file: string): string {
+  const marker = `${path.sep}app.asar${path.sep}`
+  return file.includes(marker) ? file.replace(marker, `${path.sep}app.asar.unpacked${path.sep}`) : file
+}
+
 export function resolveFfmpeg(): string {
   if (ffmpegPath) return ffmpegPath
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    ffmpegPath = require('ffmpeg-static') as string
+    ffmpegPath = unpackedBinary(require('ffmpeg-static') as string)
   } catch {
     ffmpegPath = 'ffmpeg'
   }
@@ -23,7 +34,7 @@ export function resolveFfprobe(): string {
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const p = require('ffprobe-static') as { path: string }
-    ffprobePath = p.path
+    ffprobePath = unpackedBinary(p.path)
   } catch {
     ffprobePath = 'ffprobe'
   }
