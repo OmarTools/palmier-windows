@@ -4,6 +4,8 @@
 
 > **UI note (Dec 2026):** the timeline toolbar was reduced to timeline tools only. New/Open/Undo/Redo/Agent/Settings moved to the native menu bar, the project name to the window title, the MCP endpoint to **Help**, and the signed-out account avatar was removed (there is no account backend). Export stays in the strip as the primary action. See the main README.
 
+> **Licence note (Dec 2026):** the original application code in this repository is now **MIT**-licensed (see [`LICENSE`](../LICENSE)). Bundled FFmpeg/ffprobe binaries remain GPL-3.0-or-later. This log is preserved from the project's earlier GPL-3.0-only state, so GPL references below describe that history and the original macOS app.
+
 ---
 
 # Palmier Pro for Windows
@@ -14,8 +16,8 @@ Node/TypeScript**. The port keeps the original's architecture, `.palmier` projec
 **MCP tool surface (50 tools)**, so an AI client can drive the editor end to end: import media,
 build a timeline, grade, transition, caption, and export.
 
-> Unofficial port, GPLv3. The original Palmier Pro is © Palmier, Inc., licensed under the
-> GNU General Public License v3. This project inherits that license (`GPL-3.0-only`).
+> Unofficial, independent reimplementation. Palmier Pro is © Palmier, Inc.; the original
+> macOS app is GPLv3. This repository is MIT-licensed (see the licence note above).
 
 ---
 
@@ -1670,7 +1672,9 @@ honestly rather than glossed over:
 
 ## License
 
-`GPL-3.0-only`.
+`MIT` for the original application code in this repository (see [`LICENSE`](../LICENSE)).
+Bundled FFmpeg/ffprobe binaries are separate GPL-3.0-or-later components.
 
-Port of Palmier Pro by **Palmier, Inc.** (original Swift sources, GPLv3). This Electron port is
-distributed under the same license; no affiliation with or endorsement by Palmier, Inc.
+An independent, behaviour-compatible reimplementation of Palmier Pro by **Palmier, Inc.**
+(the original macOS app is GPLv3). This project ships no Palmier source code and has no
+affiliation with or endorsement by Palmier, Inc.

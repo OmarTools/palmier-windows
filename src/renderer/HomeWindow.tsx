@@ -28,6 +28,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { HomeProjectEntry, ProjectActionResult } from '@shared/api'
 import { t } from './i18n'
+import logoUrl from './assets/logo.png'
 
 // ---------------------------------------------------------------------------
 // icons (15px stroke, the Help window's `SidebarIcon` scale)
@@ -350,6 +351,7 @@ export function HomeWindow(): JSX.Element {
 
       <main className="home-content">
         <header className="home-header">
+          <img className="home-logo" src={logoUrl} alt="" draggable={false} />
           <h1 className="home-title">{t('Welcome to Palmier Pro')}</h1>
         </header>
 

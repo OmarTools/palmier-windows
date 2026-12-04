@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/media/logo.png" alt="Palmier Pro" width="120">
+</p>
+
 # Palmier Pro for Windows
 
 **A behaviour-faithful Windows port of an AI-native video editor — rebuilt from a Swift/AppKit codebase in Electron, React and TypeScript, with a 50-tool MCP server that lets an AI agent edit the same timeline a human does.**
@@ -9,13 +13,13 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.5-3178C6?logo=typescript&logoColor=white&style=flat-square)
 ![MCP](https://img.shields.io/badge/MCP-50%20tools-6E56CF?style=flat-square)
 ![Tests](https://img.shields.io/badge/tests-285%20passing-2ea043?style=flat-square)
-![License](https://img.shields.io/badge/license-GPL--3.0--only-blue?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
 <img src="docs/media/editor.png" alt="Palmier Pro for Windows editor — media panel, preview, inspector and timeline" width="100%">
 
 > **For reviewers:** the two-minute tour is **Why this is interesting → Architecture → Findings**. Every number below came from a script in this repository; the exhaustive port log lives in [`docs/PARITY.md`](docs/PARITY.md).
 >
-> Unofficial port, GPL-3.0-only. Palmier Pro is © Palmier, Inc. and licensed under GPLv3. This project is not affiliated with Palmier, Inc.
+> Unofficial, independent reimplementation, MIT-licensed. Palmier Pro is © Palmier, Inc.; the original macOS app is GPLv3. This project is not affiliated with or endorsed by Palmier, Inc.
 
 ---
 
@@ -44,7 +48,7 @@ This repository is the result of treating that as a parity-engineering problem r
 | **Project format** | Original `.palmier` package format, opened and written unchanged |
 | **Tests** | **25 files / 285 unit tests**; live e2e harnesses with 8–93 checks each |
 | **CI** | GitHub Actions on `windows-latest`: typecheck → unit tests → production build |
-| **Licence** | GPL-3.0-only |
+| **Licence** | MIT (application code); bundled FFmpeg is GPL-3.0-or-later |
 
 <p align="center">
   <img src="docs/media/top-bar.png" alt="The native top bar: project name in the window title, global commands in the menus, and the MCP endpoint under Help" width="92%">
@@ -270,7 +274,11 @@ npm test           # 25 files / 285 Vitest tests
 npm run typecheck  # node + web tsconfigs
 npm run build      # production bundle → out/
 npm start          # run the production build
+npm run pack       # unpacked Windows app → release/win-unpacked/
+npm run dist       # NSIS installer → release/Palmier-Pro-Setup-<version>.exe
 ```
+
+The installer embeds the app icon and registers Palmier Pro in the Start menu; the unpacked build is the quickest way to check a packaged run without installing. `npm run icons` regenerates every icon size from `build/icon.svg`.
 
 Projects live in `Documents\Palmier Pro\*.palmier`; exports default to `Downloads`. A plain launch opens the project browser, and the last project's autosave is restored when you open it again.
 
@@ -292,6 +300,7 @@ src/
     Inspector.tsx       video/adjust/audio tabs, crop, keyframes
     compositor.ts       one preview path for screen and capture_frame
   shared/               document model, tilt maths, text metrics, i18n
+build/                app icon master (SVG) + generated PNG/ICO set
 scripts/                MCP smoke tests, fixtures, diff/report tools
 tmp/                    live e2e harnesses and measured screenshots
 docs/PARITY.md          the long-form port & verification log
@@ -315,6 +324,8 @@ This is a port, not a reimplementation, and the places where the original depend
 
 ## Licence & attribution
 
-This port is distributed under **GPL-3.0-only**, the licence of the original [Palmier Pro](https://github.com/palmier). Palmier Pro is © Palmier, Inc.; this repository is an unofficial port and is not affiliated with or endorsed by Palmier, Inc.
+The original application code in this repository is released under the **MIT** licence (see [`LICENSE`](LICENSE)). Bundled FFmpeg and ffprobe binaries remain **GPL-3.0-or-later** components with their own licence texts; they are invoked as separate programs and are not part of the MIT-licensed source.
+
+Palmier Pro is © Palmier, Inc. This is an independent, behaviour-compatible reimplementation of the macOS app (itself GPLv3); it ships no Palmier source code and is not affiliated with or endorsed by Palmier, Inc.
 
 Built and maintained by [@OmarTools](https://github.com/OmarTools).

@@ -6,7 +6,7 @@
  * through the same `executeTool` entry point the MCP server uses, so a human edit and
  * an agent edit are the exact same undo action.
  */
-import { app, BrowserWindow, ipcMain, dialog, shell, Menu, type MenuItem, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeImage, type MenuItem, type MenuItemConstructorOptions } from 'electron'
 import path from 'path'
 import fs from 'fs'
 import os from 'os'
@@ -49,6 +49,20 @@ import type { MediaSource, ProjectSettingsPlacementCheck } from '@shared/model'
 
 // Must happen before `app.ready`.
 registerMediaSchemes()
+
+/**
+ * The window/taskbar icon. Packaged builds ship `build/icon.ico` as an extra resource
+ * (see package.json `build.extraResources`); a dev run reads it from the checkout so
+ * `npm run dev` shows the same mark as the installed app.
+ */
+function appIconPath(): string | undefined {
+  if (process.platform !== 'win32') return undefined
+  const candidates = [
+    path.join(process.resourcesPath, 'icon.ico'),
+    path.join(app.getAppPath(), 'build', 'icon.ico')
+  ]
+  return candidates.find((candidate) => fs.existsSync(candidate))
+}
 
 // ---------------------------------------------------------------------------
 // diagnostics — the renderer's console and a liveness watchdog both land in the
@@ -2176,6 +2190,7 @@ function createWindow(): void {
     minHeight: 720,
     backgroundColor: '#0d0e11',
     title: 'Palmier Pro',
+    icon: appIconPath(),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -3281,18 +3296,19 @@ function forwardMenuAction(id: MenuActionId): void {
 
 /** `AppMenu.about` — About lives in main: version and licence, no IPC round trip. */
 async function showAbout(): Promise<void> {
+  const icon = appIconPath()
   await dialog.showMessageBox({
     type: 'none',
     title: 'About Palmier Pro',
     message: 'Palmier Pro for Windows',
     detail:
       `Version ${app.getVersion()}\n\n` +
-      'A GPL-3.0-only port of Palmier Pro for macOS, keeping its project format, its ' +
-      'editing model and its MCP tool surface.\n\n' +
-      'Palmier Pro © its authors, GPL-3.0-only. This port is distributed under the ' +
-      'same licence.',
+      'An independent Windows video editor with MCP control, built on Electron and React.\n\n' +
+      '© 2026 the Palmier Windows authors. Application code is MIT-licensed. ' +
+      'Bundled FFmpeg and ffprobe remain under their own licences (GPL-3.0-or-later).',
     buttons: ['OK'],
-    noLink: true
+    noLink: true,
+    icon: icon ? nativeImage.createFromPath(icon) : undefined
   })
 }
 
@@ -3357,6 +3373,7 @@ function showHelp(tab: HelpTab = 'shortcuts'): void {
     show: false,
     backgroundColor: '#0d0e11',
     title: 'Help',
+    icon: appIconPath(),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -3405,6 +3422,7 @@ function ensureHomeWindow(): BrowserWindow {
     show: false,
     backgroundColor: '#0d0e11',
     title: 'Palmier Pro',
+    icon: appIconPath(),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -4483,6 +4501,9 @@ function registerIpc(): void {
 // ---------------------------------------------------------------------------
 
 app.whenReady().then(async () => {
+  // Windows groups taskbar buttons and routes notifications by AppUserModelID. Without it the
+  // app borrows Electron's ID in dev and shows the wrong icon/name in the tray flyout.
+  app.setAppUserModelId('io.palmier.pro.windows')
   registerIpc()
   registerMediaProtocol()
   buildAppMenu()

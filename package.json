@@ -4,7 +4,7 @@
   "description": "Palmier Pro for Windows — AI-native video editor with MCP control",
   "main": "out/main/index.js",
   "author": "Palmier Windows Port",
-  "license": "GPL-3.0-only",
+  "license": "MIT",
   "private": true,
   "repository": {
     "type": "git",
@@ -19,7 +19,10 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
-    "i18n:build": "node scripts/build-catalogs.mjs"
+    "i18n:build": "node scripts/build-catalogs.mjs",
+    "icons": "node scripts/build-icons.mjs",
+    "pack": "npm run build && electron-builder --win --dir",
+    "dist": "npm run build && electron-builder --win"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.0",
@@ -35,9 +38,64 @@
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
     "electron": "^31.3.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^2.3.0",
+    "sharp": "^0.35.6",
     "typescript": "^5.5.4",
     "vite": "^5.4.0",
     "vitest": "^2.0.5"
+  },
+  "build": {
+    "appId": "io.palmier.pro.windows",
+    "productName": "Palmier Pro",
+    "copyright": "Copyright © 2026 the Palmier Windows authors",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*",
+      "src/renderer/i18n/catalogs/**/*",
+      "LICENSE",
+      "package.json",
+      "!node_modules/@huggingface/transformers/.cache/**",
+      "!node_modules/ffprobe-static/bin/darwin/**",
+      "!node_modules/ffprobe-static/bin/linux/**",
+      "!node_modules/ffprobe-static/bin/win32/ia32/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/linux/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
+    ],
+    "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
+    "asarUnpack": [
+      "**/*.node",
+      "node_modules/ffmpeg-static/**",
+      "node_modules/ffprobe-static/**"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Palmier Pro",
+      "artifactName": "Palmier-Pro-Setup-${version}.${ext}"
+    }
   }
 }

@@ -32,3 +32,6 @@ generated/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# electron-builder output
+release/

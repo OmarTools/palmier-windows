@@ -7138,7 +7138,18 @@ button.ms-header.collapsible:hover {
 
 /* `HomeView.header` — title2 light with tight tracking, lg above / xxl below. */
 .home-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   padding: 28px 24px 24px;
+}
+
+.home-logo {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  user-select: none;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
 }
 
 .home-title {

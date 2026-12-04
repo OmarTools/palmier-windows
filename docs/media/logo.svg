@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Palmier Pro">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B0E17"/>
+      <stop offset="1" stop-color="#151D31"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8FB0FF"/>
+      <stop offset=".55" stop-color="#5B8CFF"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".42" r=".55">
+      <stop offset="0" stop-color="#5B8CFF" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#5B8CFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect x="8" y="8" width="496" height="496" rx="108" fill="none" stroke="#fff" stroke-opacity=".08"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+  <!-- The P's counter is a play triangle; the amber heel is the cut mark. -->
+  <path d="M124 93H297Q388 93 388 198Q388 303 297 303H206V419H124Z" fill="url(#mark)"/>
+  <path d="M206 148V248L296 198Z" fill="#0B0E17"/>
+  <path d="M124 419H206L124 338Z" fill="#FFB86B"/>
+</svg>
