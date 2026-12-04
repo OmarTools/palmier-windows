@@ -324,7 +324,7 @@ This is a port, not a reimplementation, and the places where the original depend
 
 ## Licence & attribution
 
-The original application code in this repository is released under the **MIT** licence (see [`LICENSE`](LICENSE)). Bundled FFmpeg and ffprobe binaries remain **GPL-3.0-or-later** components with their own licence texts; they are invoked as separate programs and are not part of the MIT-licensed source.
+The original application code in this repository is released under the **MIT** licence (see [`LICENSE`](LICENSE)). Bundled FFmpeg and ffprobe binaries remain **GPL-3.0-or-later** components with their own licence texts (see [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)); they are invoked as separate programs and are not part of the MIT-licensed source.
 
 Palmier Pro is © Palmier, Inc. This is an independent, behaviour-compatible reimplementation of the macOS app (itself GPLv3); it ships no Palmier source code and is not affiliated with or endorsed by Palmier, Inc.
 
