@@ -14,6 +14,29 @@
 ![MCP](https://img.shields.io/badge/MCP-50%20tools-6E56CF?style=flat-square)
 ![Tests](https://img.shields.io/badge/tests-285%20passing-2ea043?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
+[![Download](https://img.shields.io/badge/download-Windows%20installer-2ea043?logo=windows&logoColor=white&style=flat-square)](https://github.com/OmarTools/palmier-windows/releases/latest)
+
+## Quick start
+
+**Windows 10/11 (x64).** No Node.js, FFmpeg or account is required.
+
+1. **Install** — download the [latest Windows installer](https://github.com/OmarTools/palmier-windows/releases/latest) (currently `Palmier-Pro-Setup-0.7.6.exe`) and run it. The build is unsigned, so SmartScreen may say “Windows protected your PC”: choose **More info → Run anyway**. The installer adds **Palmier Pro** to the Start menu.
+2. **Open a project** — launch **Palmier Pro**, then choose **New Project** or **Open Project** on Home. The editor, media panel, preview and timeline are ready immediately.
+3. **Connect an agent** — while Palmier is open it serves MCP at `http://127.0.0.1:19789/mcp`. Confirm the listener under **Settings ▸ Agent ▸ Integrations** (on by default), then add it to your client:
+
+   | Client | One-time setup |
+   |---|---|
+   | **OpenCode** | `opencode mcp add palmier --global --url http://127.0.0.1:19789/mcp` |
+   | **Claude Code** | `claude mcp add --transport http palmier http://127.0.0.1:19789/mcp` |
+   | **Cursor** | merge [`integrations/cursor.mcp.json`](integrations/cursor.mcp.json) into `.cursor/mcp.json` |
+   | **Claude Desktop** | use the stdio bridge — see [`integrations/README.md`](integrations/README.md) |
+   | **Built-in agent** | open the Agent panel and add an Anthropic or OpenAI-compatible key in **Settings ▸ Agent** |
+
+   Then ask the agent: **“Call `get_timeline` on Palmier, then add a title at 2 seconds.”** A timeline JSON reply means you are connected. The endpoint and manual setup are also in the app under **Help ▸ MCP Instructions**; the full tool list is under [MCP control](#mcp-control).
+
+Building from source instead? See [Run it](#run-it).
+
+---
 
 <img src="docs/media/editor.png" alt="Palmier Pro for Windows editor — media panel, preview, inspector and timeline" width="100%">
 

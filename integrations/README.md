@@ -6,7 +6,7 @@ as long as Palmier is open.
 
 | File | Client | Where it goes |
 |---|---|---|
-| `claude-code.mcp.json` | Claude Code | merge into `.mcp.json` in your project root, or run `claude mcp add palmier --transport http http://127.0.0.1:19789/mcp` |
+| `claude-code.mcp.json` | Claude Code | merge into `.mcp.json` in your project root, or run `claude mcp add --transport http palmier http://127.0.0.1:19789/mcp` |
 | `claude-desktop.json` | Claude Desktop | merge the `palmier` key into `%APPDATA%\Claude\claude_desktop_config.json` |
 | `cursor.mcp.json` | Cursor | merge into `.cursor/mcp.json` in your project |
 
